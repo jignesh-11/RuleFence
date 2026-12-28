@@ -209,4 +209,11 @@ describe("embedded app routes & auth helpers", () => {
       expect(redirected.searchParams.get("evil")).toBeNull();
     }
   });
+
+  it("rejects invalid shop param on / without exposing manual login", async () => {
+    const res = await rootIndexLoader({
+      request: new Request("https://app.example/?shop=evil.example.com"),
+    });
+    expect(res).toEqual({ invalidLaunch: true });
+  });
 });

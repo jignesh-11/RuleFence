@@ -1,11 +1,5 @@
-import { redirect, Form, useActionData, useLoaderData } from "react-router";
-import { login } from "../../shopify.server";
-import {
-  isAllowedOrigin,
-  isAllowedShopDomain,
-  normalizeAllowedShopDomain,
-} from "../../lib/shop-auth.server";
-import { loginErrorMessage } from "./error.server";
+import { Link, redirect, useLoaderData } from "react-router";
+import { normalizeAllowedShopDomain } from "../../lib/shop-auth.server";
 import styles from "./styles.module.css";
 
 export const loader = async ({ request }) => {
@@ -16,8 +10,7 @@ export const loader = async ({ request }) => {
     const normalizedShop = normalizeAllowedShopDomain(rawShop);
     if (!normalizedShop) {
       return {
-        showForm: Boolean(login),
-        invalidShop: "Please enter a valid .myshopify.com domain.",
+        invalidLaunch: true,
       };
     }
     const safeParams = new URLSearchParams();
@@ -41,34 +34,11 @@ export const loader = async ({ request }) => {
     throw redirect(`/app?${safeParams.toString()}`);
   }
 
-  return { showForm: Boolean(login), invalidShop: null };
-};
-
-export const action = async ({ request }) => {
-  if (request.method !== "POST") {
-    return new Response("Method Not Allowed", {
-      status: 405,
-      headers: { Allow: "POST" },
-    });
-  }
-  if (!isAllowedOrigin(request)) {
-    return new Response("Forbidden", { status: 403 });
-  }
-
-  const formData = await request.clone().formData();
-  const submittedShop = String(formData.get("shop") ?? "").trim();
-  if (!isAllowedShopDomain(submittedShop)) {
-    return { errors: { shop: "Please enter a valid .myshopify.com domain." } };
-  }
-
-  const errors = loginErrorMessage(await login(request));
-  return { errors };
+  return { invalidLaunch: false };
 };
 
 export default function App() {
-  const { showForm, invalidShop } = useLoaderData();
-  const actionData = useActionData();
-  const shopError = actionData?.errors?.shop ?? invalidShop;
+  const { invalidLaunch } = useLoaderData();
 
   return (
     <div className={styles.index}>
@@ -78,18 +48,11 @@ export default function App() {
           Server-side cart and checkout validation rules for all Shopify plans,
           powered by Shopify Functions.
         </p>
-        {showForm && (
-          <Form className={styles.form} method="post">
-            <label className={styles.label}>
-              <span>Shop domain</span>
-              <input className={styles.input} type="text" name="shop" />
-              <span>{shopError ?? "e.g. my-shop-domain.myshopify.com"}</span>
-            </label>
-            <button className={styles.button} type="submit">
-              Log in
-            </button>
-          </Form>
-        )}
+        <p className={styles.notice}>
+          {invalidLaunch
+            ? "Invalid launch request. Open RuleFence directly from your Shopify Admin or install it from the Shopify App Store."
+            : "Install and open RuleFence directly from the Shopify App Store or your Shopify Admin."}
+        </p>
         <ul className={styles.list}>
           <li>
             <strong>Order Subtotal Rules</strong>. Enforce minimum and maximum
@@ -105,6 +68,9 @@ export default function App() {
             in one compact app-owned metafield for fast, reliable checkout.
           </li>
         </ul>
+        <p className={styles.footer}>
+          <Link to="/privacy">Privacy Policy</Link>
+        </p>
       </div>
     </div>
   );
