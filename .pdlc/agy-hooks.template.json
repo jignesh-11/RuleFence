@@ -1,0 +1,30 @@
+{
+  "pdlc-skills-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pdlc-pretool-hook.cjs skills-gate",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "pdlc-session-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pdlc-pretool-hook.cjs session-gate",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

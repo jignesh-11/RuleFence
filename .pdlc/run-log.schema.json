@@ -1,0 +1,2187 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "pdlc-run-log/1",
+ "title": "PDLC run-log event (one JSON object per line)",
+ "type": "object",
+ "required": [
+  "v",
+  "ts",
+  "run_id",
+  "session_id",
+  "seq",
+  "event",
+  "src",
+  "client",
+  "d"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "v": {
+   "const": 1
+  },
+  "ts": {
+   "type": "string",
+   "format": "date-time",
+   "description": "UTC ISO-8601, set by the logger, never by the model"
+  },
+  "run_id": {
+   "type": "string",
+   "maxLength": 80,
+   "description": "OpenSpec change id; 'unscoped' before one exists"
+  },
+  "session_id": {
+   "type": "string",
+   "maxLength": 64
+  },
+  "seq": {
+   "type": "integer",
+   "minimum": 1,
+   "description": "Per-session monotonic counter, assigned by the logger"
+  },
+  "event": {
+   "enum": [
+    "apply.iteration",
+    "artifact.written",
+    "backend.call",
+    "command.end",
+    "command.start",
+    "commit.linked",
+    "compaction",
+    "context.sample",
+    "defect.reported",
+    "deviation",
+    "env.blocker",
+    "escape.detected",
+    "feedback.submitted",
+    "gate.result",
+    "gate.skipped",
+    "lifecycle.violation",
+    "log.gap",
+    "model.observed",
+    "permission.denied",
+    "phase.enter",
+    "phase.exit",
+    "question.asked",
+    "retry",
+    "review.finding",
+    "rework.edit",
+    "run.end",
+    "run.start",
+    "scenario.result",
+    "session.end",
+    "session.start",
+    "skill.invoked",
+    "skill.missing",
+    "spec.scenarios.changed",
+    "subagent.end",
+    "subagent.start",
+    "tasks.changed",
+    "time.split",
+    "tool.error",
+    "usage.rollup",
+    "user.correction",
+    "user.interrupt",
+    "user.report"
+   ]
+  },
+  "phase": {
+   "enum": [
+    "explore",
+    "new",
+    "propose",
+    "design",
+    "tasks",
+    "apply",
+    "code-review",
+    "verify",
+    "scenario-test",
+    "qa-generate",
+    "qa-verify",
+    "qa-execute",
+    "qa-archive",
+    "sync",
+    "archive",
+    "bug",
+    "regression",
+    "other"
+   ]
+  },
+  "src": {
+   "enum": [
+    "hook",
+    "transcript",
+    "command",
+    "git",
+    "human"
+   ],
+   "description": "Where the fact came from. 'command' = emitted by a PDLC command via the logger script; lower trust than hook/transcript."
+  },
+  "client": {
+   "enum": [
+    "claude",
+    "cursor",
+    "codex",
+    "opencode",
+    "agy",
+    "unknown"
+   ]
+  },
+  "d": {
+   "type": "object"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "run.start"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "change_id": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "story_id": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "schema": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "pdlc_version": {
+        "type": "string",
+        "maxLength": 16
+       },
+       "task_backend": {
+        "enum": [
+         "orbit",
+         "gsheet",
+         "none"
+        ]
+       },
+       "flags": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 40
+        },
+        "maxItems": 20
+       },
+       "git_branch": {
+        "type": "string",
+        "maxLength": 120
+       }
+      },
+      "required": [
+       "change_id",
+       "pdlc_version"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "run.end"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "outcome": {
+        "enum": [
+         "archived",
+         "abandoned",
+         "superseded"
+        ]
+       },
+       "wall_seconds": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "active_seconds": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "working_seconds": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "waiting_seconds": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outside_seconds": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "session.start"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "source": {
+        "enum": [
+         "startup",
+         "resume",
+         "clear",
+         "compact"
+        ]
+       },
+       "os": {
+        "enum": [
+         "win32",
+         "darwin",
+         "linux"
+        ]
+       },
+       "client_version": {
+        "type": "string",
+        "maxLength": 24
+       },
+       "new_session_gate": {
+        "enum": [
+         "passed",
+         "blocked",
+         "not-applicable"
+        ]
+       }
+      },
+      "required": [
+       "source"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "session.end"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "reason": {
+        "enum": [
+         "clear",
+         "logout",
+         "exit",
+         "other"
+        ]
+       },
+       "turns": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "tool_calls": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "log.gap"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "expected": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "kind": {
+        "enum": [
+         "missing-event",
+         "seq-gap",
+         "unparseable-line"
+        ]
+       }
+      },
+      "required": [
+       "expected",
+       "kind"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "command.start"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "args_present": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "command"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "command.end"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "outcome": {
+        "enum": [
+         "ok",
+         "failed",
+         "aborted",
+         "blocked"
+        ]
+       },
+       "duration_s": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "command",
+       "outcome",
+       "duration_s"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "skill.invoked"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "skill": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "expected": {
+        "enum": [
+         "yes",
+         "no",
+         "unknown"
+        ]
+       }
+      },
+      "required": [
+       "skill"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "skill.missing"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "skill": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "required_by": {
+        "type": "string",
+        "maxLength": 40
+       }
+      },
+      "required": [
+       "skill",
+       "required_by"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "phase.enter"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "from": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       }
+      },
+      "required": [],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "phase.exit"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "duration_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outcome": {
+        "enum": [
+         "ok",
+         "failed",
+         "aborted"
+        ]
+       }
+      },
+      "required": [
+       "duration_s",
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "lifecycle.violation"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "step-skipped",
+         "done-inline",
+         "out-of-order",
+         "gate-waived",
+         "artifact-hand-edited",
+         "required-skill-not-run",
+         "subagent-not-used"
+        ]
+       },
+       "step": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "command": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "detected_by": {
+        "enum": [
+         "rollup",
+         "command",
+         "human"
+        ]
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "required": [
+       "kind",
+       "step",
+       "command"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "apply.iteration"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "n": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "trigger": {
+        "enum": [
+         "first-pass",
+         "build-error",
+         "test-fail",
+         "review-finding",
+         "runtime-error",
+         "user-request",
+         "new-requirement",
+         "spec-change",
+         "self-found"
+        ]
+       },
+       "outcome": {
+        "enum": [
+         "fixed",
+         "reverted",
+         "open"
+        ]
+       },
+       "tasks_touched": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "files_touched": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "n",
+       "trigger",
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "user.report"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "not-working",
+         "broken",
+         "wrong-result",
+         "slow",
+         "confusing",
+         "missing"
+        ]
+       },
+       "area": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       },
+       "reason": {
+        "type": "string",
+        "maxLength": 200
+       },
+       "cause_hint": {
+        "enum": [
+         "agent-error",
+         "spec-gap",
+         "env",
+         "tool",
+         "unknown"
+        ]
+       },
+       "resolved": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "kind",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "defect.reported"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "source": {
+        "enum": [
+         "orbit-bug",
+         "user",
+         "test-regression",
+         "post-archive-fix",
+         "production"
+        ]
+       },
+       "severity": {
+        "enum": [
+         "critical",
+         "high",
+         "medium",
+         "low"
+        ]
+       },
+       "should_have_been_caught_in": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       },
+       "linked_change": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "category": {
+        "enum": [
+         "build",
+         "test",
+         "lint",
+         "spec-validation",
+         "tool",
+         "permission",
+         "network",
+         "auth",
+         "db",
+         "port-in-use",
+         "file-locked",
+         "missing-prereq",
+         "timeout",
+         "mcp",
+         "orbit",
+         "git",
+         "other"
+        ]
+       },
+       "reason": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "required": [
+       "source",
+       "severity",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "model.observed"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "effort": {
+        "type": "string",
+        "maxLength": 16
+       },
+       "changed_from": {
+        "type": "string",
+        "maxLength": 60
+       }
+      },
+      "required": [
+       "model"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "context.sample"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "context_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "window_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "fill_pct": {
+        "type": "number",
+        "minimum": 0
+       },
+       "cache_read_tokens": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "context_tokens"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "compaction"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "trigger": {
+        "enum": [
+         "auto",
+         "manual"
+        ]
+       },
+       "pre_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "duration_ms": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "in_phase": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       }
+      },
+      "required": [
+       "trigger",
+       "pre_tokens"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "usage.rollup"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "input_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "output_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "cache_read_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "cache_creation_tokens": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "turns": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "tool_calls": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "input_tokens",
+       "output_tokens",
+       "turns"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "subagent.start"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "agent_type": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 60
+       }
+      },
+      "required": [
+       "agent_type"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "subagent.end"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "agent_type": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "duration_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outcome": {
+        "enum": [
+         "ok",
+         "failed",
+         "aborted"
+        ]
+       },
+       "tool_calls": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "agent_type",
+       "duration_s",
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "gate.result"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "gate": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[a-z][a-z0-9-]*$"
+       },
+       "attempt": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "outcome": {
+        "enum": [
+         "pass",
+         "fail",
+         "error"
+        ]
+       },
+       "failure_category": {
+        "enum": [
+         "build",
+         "test",
+         "lint",
+         "spec-validation",
+         "tool",
+         "permission",
+         "network",
+         "auth",
+         "db",
+         "port-in-use",
+         "file-locked",
+         "missing-prereq",
+         "timeout",
+         "mcp",
+         "orbit",
+         "git",
+         "other"
+        ]
+       },
+       "duration_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "counts": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "reason": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "required": [
+       "gate",
+       "attempt",
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "gate.skipped"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "gate": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[a-z][a-z0-9-]*$"
+       },
+       "reason": {
+        "enum": [
+         "flag-off",
+         "not-applicable",
+         "prereq-missing",
+         "user-waived",
+         "tool-unsupported",
+         "other"
+        ]
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "required": [
+       "gate",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "review.finding"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "gate": {
+        "enum": [
+         "adversarial-review",
+         "code-review",
+         "security-review"
+        ]
+       },
+       "severity": {
+        "enum": [
+         "critical",
+         "high",
+         "medium",
+         "low"
+        ]
+       },
+       "disposition": {
+        "enum": [
+         "fixed",
+         "rejected-false-positive",
+         "deferred",
+         "open"
+        ]
+       },
+       "category": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "finding_id": {
+        "type": "string",
+        "maxLength": 40,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+       }
+      },
+      "required": [
+       "gate",
+       "severity",
+       "disposition"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "scenario.result"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "lane": {
+        "enum": [
+         "scenario-test",
+         "qa",
+         "acceptance"
+        ]
+       },
+       "scenario_id": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "outcome": {
+        "enum": [
+         "pass",
+         "fail",
+         "unexecutable",
+         "skipped"
+        ]
+       },
+       "mechanism": {
+        "enum": [
+         "browser",
+         "http",
+         "direct-call",
+         "other"
+        ]
+       },
+       "attempt": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "lane",
+       "scenario_id",
+       "outcome"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "tool.error"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "category": {
+        "enum": [
+         "build",
+         "test",
+         "lint",
+         "spec-validation",
+         "tool",
+         "permission",
+         "network",
+         "auth",
+         "db",
+         "port-in-use",
+         "file-locked",
+         "missing-prereq",
+         "timeout",
+         "mcp",
+         "orbit",
+         "git",
+         "other"
+        ]
+       },
+       "exe": {
+        "type": "string",
+        "maxLength": 30
+       },
+       "exit_code": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "tool",
+       "category"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "permission.denied"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "tool": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "by": {
+        "enum": [
+         "user",
+         "policy"
+        ]
+       }
+      },
+      "required": [
+       "tool"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "retry"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "what": {
+        "enum": [
+         "command",
+         "gate",
+         "tool",
+         "artifact"
+        ]
+       },
+       "ref": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "attempt": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "what",
+       "ref",
+       "attempt"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "rework.edit"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string",
+        "maxLength": 200
+       },
+       "edits": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "phase": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       }
+      },
+      "required": [
+       "path",
+       "edits"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "user.interrupt"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "phase": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       }
+      },
+      "required": [],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "user.correction"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "rejected-plan",
+         "wrong-approach",
+         "wrong-scope",
+         "style",
+         "other"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "question.asked"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "enum": [
+         "clarify",
+         "choose",
+         "confirm"
+        ]
+       },
+       "answered_by_option": {
+        "type": "boolean"
+       },
+       "avoidable": {
+        "enum": [
+         "yes",
+         "no",
+         "unknown"
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "deviation"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "rule": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "reason": {
+        "enum": [
+         "blocked",
+         "conflict",
+         "ambiguous",
+         "unsupported",
+         "other"
+        ]
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "required": [
+       "rule",
+       "reason"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "env.blocker"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "category": {
+        "enum": [
+         "build",
+         "test",
+         "lint",
+         "spec-validation",
+         "tool",
+         "permission",
+         "network",
+         "auth",
+         "db",
+         "port-in-use",
+         "file-locked",
+         "missing-prereq",
+         "timeout",
+         "mcp",
+         "orbit",
+         "git",
+         "other"
+        ]
+       },
+       "wait_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "resolved": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "category"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "artifact.written"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "artifact": {
+        "enum": [
+         "proposal",
+         "design",
+         "spec",
+         "tasks",
+         "test-cases",
+         "other"
+        ]
+       },
+       "version": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "artifact",
+       "version"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "tasks.changed"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "added": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "removed": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "total": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "completed": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "added",
+       "removed",
+       "total",
+       "completed"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "spec.scenarios.changed"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "added": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "removed": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "rewritten": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "added",
+       "removed",
+       "rewritten"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "backend.call"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "target": {
+        "enum": [
+         "orbit",
+         "mcp",
+         "openspec-cli",
+         "git",
+         "dotnet",
+         "node",
+         "sql",
+         "other"
+        ]
+       },
+       "op": {
+        "type": "string",
+        "maxLength": 60
+       },
+       "ok": {
+        "type": "boolean"
+       },
+       "duration_ms": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "target",
+       "op",
+       "ok"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "commit.linked"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "sha": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "type": {
+        "enum": [
+         "feat",
+         "fix",
+         "refactor",
+         "test",
+         "docs",
+         "chore",
+         "revert",
+         "other"
+        ]
+       },
+       "after_archive": {
+        "type": "boolean"
+       },
+       "files": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "sha",
+       "type",
+       "after_archive"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "escape.detected"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "sha": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "days_after_archive": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "overlap_files": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "kind": {
+        "enum": [
+         "fix",
+         "revert",
+         "hotfix"
+        ]
+       }
+      },
+      "required": [
+       "sha",
+       "days_after_archive",
+       "overlap_files",
+       "kind"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "feedback.submitted"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "friction": {
+        "enum": [
+         "none",
+         "little",
+         "a-lot"
+        ]
+       },
+       "phase": {
+        "enum": [
+         "explore",
+         "new",
+         "propose",
+         "design",
+         "tasks",
+         "apply",
+         "code-review",
+         "verify",
+         "scenario-test",
+         "qa-generate",
+         "qa-verify",
+         "qa-execute",
+         "qa-archive",
+         "sync",
+         "archive",
+         "bug",
+         "regression",
+         "other"
+        ]
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 300
+       }
+      },
+      "required": [
+       "friction"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "event": {
+      "const": "time.split"
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "then": {
+    "properties": {
+     "d": {
+      "type": "object",
+      "properties": {
+       "model_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "tools_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "build_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "subagent_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "user_s": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "after_s": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "model_s",
+       "tools_s",
+       "build_s",
+       "subagent_s",
+       "user_s",
+       "after_s"
+      ],
+      "additionalProperties": false
+     }
+    }
+   }
+  }
+ ]
+}

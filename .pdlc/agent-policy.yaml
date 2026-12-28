@@ -1,0 +1,265 @@
+version: 3.3
+
+# This file is project policy, not a client configuration or credential store.
+# Enable only the clients used by a project. Each client reads the same OpenSpec artifacts.
+enabled_clients:
+  - claude
+  - opencode
+  - cursor
+  - codex
+  - agy
+
+workflow:
+  canonical_schema: intent-driven
+  source_of_truth: openspec
+  orbit: opt-in
+  # A command that STARTS a task (`propose`, `new`, `ff`) must be the first PDLC action of a fresh session.
+  # A session carries its whole history: starting a second task in it plans the new story on top of the
+  # previous story's code, decisions and clarifying answers, so scope bleeds between tasks. Commands that
+  # CONTINUE the current task (apply / continue / verify / archive / sync / QA) are not guarded by THIS rule
+  # (phase_requires_new_session below covers apply / verify / archive), nor are explore / onboard /
+  # capability-map, which create no change. Enforced by the new-session gate in
+  # each task-starting command and skill, in every tool.
+  #
+  # THERE IS NO PER-RUN OVERRIDE. A user cannot wave this gate away mid-conversation - that is deliberate, so the
+  # rule cannot be eroded one "just this once" at a time. This key is the ONLY way to disable it: a project-wide
+  # decision, committed to the repository and visible in review, rather than something chosen in the moment.
+  #
+  # The one case for setting it false is an unattended validation run that must drive several tasks in a single
+  # session (for example verifying the pipeline across every schema). In normal use leave it true.
+  new_task_requires_new_session: true
+  # Each PHASE also starts in its own session (3.9.1): apply, verify and archive each begin in a new session, not
+  # in the session that ran the phase before. A session re-sends its whole history on every step - the 3.9.1
+  # pilot ran a whole cycle in one session and used about 8x the tokens (context peaked at 423k). Repeating
+  # the SAME phase in a session is fine (verify, fix, verify again); planning steps (new, continue, ff, propose)
+  # are one phase; apply may follow the bug lane. Enforced on Claude Code by .pdlc/session-gate.cjs (a
+  # PreToolUse hook on the Skill tool), and stated in the apply, verify and archive skills for the other tools.
+  # Same rule as above: no per-run override; this key is the only switch.
+  phase_requires_new_session: true
+  required_gates:
+    - scope-review
+    - specification-validation
+    - build
+    - tests-when-enabled
+    - runtime-validation-for-runnable-changes
+
+# SUPERSEDED by model_policy below (3.9). This block said the reviewer runs on whatever
+# model the client happens to be on; model_policy pins four roles instead. Nothing reads
+# these keys - they are kept only so an older tool that looks for them finds a value rather
+# than nothing. Read model_policy, not this.
+model_roles:
+  primary: see-model_policy.default
+  adversarial_reviewer: see-model_policy.escalated
+
+# -----------------------------------------------------------------------------
+# MODEL POLICY (3.9)
+# -----------------------------------------------------------------------------
+# The PDLC runs on the DEFAULT model. A small number of named ROLES run instead as
+# a pinned subagent on a stronger model, because they are adversarial or open-ended
+# analyses where depth changes the outcome. Each runs once per change and is bounded.
+#
+# WHAT THIS DOES AND DOES NOT ENFORCE. The running model is not visible to a script:
+# nothing in the environment carries it. So this policy is enforced two ways, and the
+# difference is deliberate and documented rather than glossed:
+#   pinned   - the client reads a model off an agent definition file, so the subagent
+#              runs on that model whatever the main session is. A real pin.
+#   advisory - the client has no per-subagent model mechanism. The role still runs and
+#              the prose still states the policy, but nothing binds it.
+# Only enterprise-managed settings can stop a user selecting a model by hand. That is
+# an IT control, not a PDLC one. Do not claim otherwise in docs or to a customer.
+#
+# `.pdlc/model-gate.cjs` checks what IS checkable: that this file is self-consistent,
+# that the committed client config pins an allowed model, and that every agent
+# definition on disk matches the role table below. Drift between policy and the agent
+# files is the real failure mode and that is what the gate catches.
+#
+# KEEP THIS BLOCK SIMPLE. model-gate.cjs parses it without a YAML library (js-yaml is
+# not installed in a stock project). Plain `key: value` at two indent levels, one
+# inline list. Do not add anchors, multi-line scalars or deeper nesting here.
+model_policy:
+  # The model every command, skill and session uses unless a role below overrides it.
+  default: sonnet
+  # Models the gate accepts for `default` and for any pinned role.
+  allowed: [sonnet, opus]
+  # Roles that run as a PINNED SUBAGENT on a stronger model.
+  #   adversarial_code_review - argues a finished diff is wrong. Highest defect yield
+  #                             of any gate; found a 43,501-byte disclosure and three
+  #                             CRITICALs on code a first review had already passed.
+  #   adversarial_reviewer    - the reviewer leg of adversarial-authoring: finds the
+  #                             flaw in a plan before it becomes code.
+  #   security_analyst        - threat modelling. Imagining an attack that is not on a
+  #                             checklist. Cost of a miss is asymmetric.
+  #   interrogation_planner   - decides WHICH questions grill-me must ask. The interview
+  #                             itself stays in the main session on `default`, because a
+  #                             subagent cannot hold a conversation with the developer.
+  #                             Knowing what to ask is the hard part; asking is not.
+  #   loop_fixer              - makes the fixes in the automatic verify/apply loop's later
+  #                             rounds, in the same session, a fresh subagent per round. A wrong
+  #                             fix costs a whole extra round; the round's recheck is the evidence
+  #                             that justifies the stronger model.
+  escalated:
+    adversarial_code_review: opus
+    adversarial_reviewer: opus
+    security_analyst: opus
+    interrogation_planner: opus
+    loop_fixer: opus
+  # Escalate on EVIDENCE, not in anticipation. After this many failed attempts on the
+  # same gate for the same change, running the fix on an escalated model is justified
+  # and must be recorded in the change's archive record with the reason.
+  escalate_after_failures: 2
+  # Per-client enforcement strength. Set by what the client actually supports, not by
+  # preference. See the note above before changing one of these to `pinned`.
+  enforcement:
+    claude: pinned
+    opencode: pinned
+    cursor: advisory
+    codex: advisory
+    agy: advisory
+
+# -----------------------------------------------------------------------------
+# SKILLS AUDIT (3.9)
+# -----------------------------------------------------------------------------
+# "Must use <skill> skill" rules are only as strong as the assistant's judgement - two validation
+# runs invoked 0 of 6 mandated skills, and a third skipped grill-me's Opus planner because the
+# change "looked small". `.pdlc/skills-gate.cjs` reads the client's own transcript instead of
+# asking: every skill a rule mandates must have run, and where a skill has a pinned role below,
+# that subagent must have run after it, on the model policy's model. It writes
+# `.skills-executed` (the evidence) and `.skills-gate-result`; the assistant never writes either.
+#
+# Enforced at three points: a Claude Code hook refuses the first write of tasks.md until the
+# planning skills have run; propose/ff/continue run the gate before reporting the plan done;
+# verify runs it as a hard gate. Claude Code only - other clients keep no transcript, so the
+# gate reports NOT-OBSERVABLE for them rather than pretending either way.
+#
+# Same parser constraint as model_policy: two levels, inline lists, nothing fancier.
+skills_audit:
+  # enforce - a missing skill or role fails the gate and blocks tasks.md / verify
+  # report  - the gate records and reports, but never blocks
+  # off     - not run
+  mode: enforce
+  # Skills this project deliberately does not require, even where a schema rule names them.
+  # This is the ONLY waiver. A skip decided in a chat ("the change looks small") is not one -
+  # put it here, where it is committed and reviewed, or run the skill.
+  waive: []
+  # The pinned role that must run inside each skill (role names as in model_policy.escalated).
+  skill_roles:
+    grill-me: interrogation_planner
+    adversarial-authoring: adversarial_reviewer
+    security-review: security_analyst
+    adversarial-code-review: adversarial_code_review
+
+# -----------------------------------------------------------------------------
+# NAMED SIGN-OFF (3.9)
+# -----------------------------------------------------------------------------
+# At archive the PDLC asks who is accountable for shipping the change and records it in the change's
+# own `.openspec.yaml` (signed_off_by / signed_off_at, plus optional reviewed_by), via
+# `.pdlc/sign-off.cjs`. It goes into the archive with the change, so "who approved this?" has an answer.
+# A sign-off names a person - the script refuses the AI client, bots and placeholders.
+sign_off:
+  # false - asked for at archive; a change may archive unsigned (and says so)
+  # true  - archive refuses until someone has signed the change off
+  # 3.15: compulsory, but GOVERNANCE-SCOPED - enforced only for a change created on >= 3.15; an in-flight
+  #       change (no 3.15 marker) is grandfathered and still archives unsigned, so an upgrade never newly
+  #       blocks a cycle already under way (RELEASE-CONVENTION §20).
+  required: true
+
+# -----------------------------------------------------------------------------
+# PLAN SIGN-OFF (3.15, A1) - who approved the PROPOSAL before apply
+# -----------------------------------------------------------------------------
+# The bookend to sign_off: apply refuses to start until the plan has a recorded human approver
+# (.pdlc/plan-sign-off.cjs --check). GOVERNANCE-SCOPED like sign_off - enforced only for a change created
+# on >= 3.15; an in-flight change is grandfathered. The approver is read from Orbit (the person who approved
+# the story) when Orbit is the task backend, else the user is asked at the start of apply.
+#   false - apply does not require a recorded plan approver
+#   true  - apply refuses until the proposal approver is recorded
+plan_sign_off:
+  required: true
+
+# -----------------------------------------------------------------------------
+# ROLLBACK (3.9)
+# -----------------------------------------------------------------------------
+# Every schema prompts for a rollback strategy; `.pdlc/rollback-gate.cjs` checks the answer at verify.
+# A change that touches a migration, SQL, pipeline or infrastructure file (or whose artifacts describe a
+# schema/data migration) must carry a Rollback / Migration Plan section that is not a placeholder and names
+# an undo action. Changes that touch none of those are NOT-APPLICABLE and pass untouched.
+rollback:
+  # enforce - a missing or empty plan FAILS verify;  report - recorded only;  off - not checked
+  mode: enforce
+  # optional - the plan must be written down (CHECKED, NOT REHEARSED - verify says so)
+  # required - the section must also have a "Rehearsed:" line: when and how the rollback was exercised
+  rehearsal: optional
+  # Extra trigger paths for this project, as globs (`**` any depth, `*` within a segment), added to the
+  # built-in list (migrations/, *.sql, Dockerfile, CI pipelines, k8s/helm, *.tf, *.bicep, deploy/, infra/).
+  paths: []
+
+# -----------------------------------------------------------------------------
+# SECRETS SCAN (3.9)
+# -----------------------------------------------------------------------------
+# `.pdlc/secrets-gate.cjs` scans the files THIS change touched, plus its planning artifacts, at verify -
+# a deterministic scan, not the AI's judgement. A secret's value is never printed. Uses gitleaks when it
+# is installed, else a built-in set of high-confidence patterns; the result says which ran. This is a
+# change-scoped check: a full-repository / history scan belongs in CI (see .pdlc/README.md).
+secrets:
+  # enforce - a finding FAILS verify;  report - recorded only;  off - not scanned
+  mode: enforce
+  # auto     - gitleaks if on PATH, otherwise the built-in patterns
+  # gitleaks - gitleaks is mandatory; verify fails if it is not installed
+  # builtin  - always the built-in patterns
+  engine: auto
+  # File globs never scanned (test fixtures holding deliberately fake keys). For one line, put
+  # `pdlc-secrets-allow` on it instead. Never use either for a real credential: remove and rotate it.
+  allow: []
+
+adversarial_review:
+  required_for_configured_artifacts: true
+  cross_model: optional
+  max_participants: 2
+
+security:
+  credentials_must_be_local: true
+  credentials_must_not_be_committed: true
+  # Scan every piece of USER-SUPPLIED text (command argument, pasted story, inline snippet, answers to
+  # clarifying questions) before the PDLC consumes it — a prompt becomes an artifact, a commit, and a
+  # task-backend write, so a pasted secret is a published secret. Enforced by the sensitive-input-guard
+  # skill at the entry-point commands (propose / new / ff / explore / capability-map).
+  #   BLOCK   (no override) — passwords, API keys/tokens, private keys, credential-bearing connection
+  #                           strings, .env contents, card/bank details, government IDs.
+  #   CONFIRM (ask first)   — personal data of real people, bulk customer/employee records, production
+  #                           data pasted as samples. Raw value never enters an artifact.
+  # Set to false ONLY for a repository that never receives external input.
+  sensitive_input_scan: true
+  # OpenSpec CLI anonymous telemetry MUST stay off. There is no config-file switch — the CLI only
+  # honours env vars, so this is enforced (and cannot be accidentally re-enabled via `openspec config`)
+  # by OPENSPEC_TELEMETRY=0 (installer sets it per-user; also DO_NOT_TRACK=1 / CI=true disable it).
+  telemetry_disabled: true
+
+# ---------------------------------------------------------------------------
+# AUTOMATIC APPLY/VERIFY LOOP (3.10)
+# When verify sends work back, .pdlc/phase-loop.cjs runs apply and verify again, each in a NEW headless
+# session of the same AI tool, strictly one after the other, until verify passes. It stops for the
+# developer on a decision, a plan change or a failed session. One loop per repository at a time.
+# enabled: false -> the developer switches sessions by hand, as before 3.10.
+# The headless command per tool can be replaced with PDLC_LOOP_CMD_<CLIENT> (a JSON array; "{prompt}"
+# marks the prompt). The default Claude Code command allows the tools a phase needs and never skips
+# permission checks.
+# ---------------------------------------------------------------------------
+phase_loop:
+  enabled: true
+  max_rounds: 3
+  # 3.16 AUTO-ADVANCE (Path C). full_cycle lets `/opsx:run` drive propose -> apply -> verify -> archive itself,
+  # stopping only at the two human gates (plan approval, archive sign-off); every red gate still stops it.
+  # Default ON in 3.16: auto-advance is the intended way to run a change. Set it false to drive each phase by hand
+  # (Path A/B). max_cycle_phases caps the total phases one `/opsx:run` may auto-advance (a runaway guard).
+  # COUPLING: full_cycle: true FORCES automated grill-me (grill_me.auto below is overridden to true) - a headless
+  # auto-advance has nobody to answer a live interview, so interrogation must run in automated mode. When
+  # full_cycle is false the grill_me.auto value is honoured as written (interactive or automated, your choice).
+  full_cycle: true
+  max_cycle_phases: 8
+
+# 3.16 GRILL-ME MODE. auto: false = the live interactive interview (3.15 behaviour). auto: true = automated
+# interrogation: the agent auto-answers ONLY technical decisions (senior-engineer lens, recorded as assumptions
+# in PLAN-APPROVAL.md) and marks every genuine product / business / scope decision OPEN for the human to resolve
+# at plan approval. This value applies ONLY when phase_loop.full_cycle is false; when full_cycle is true it is
+# forced ON (see the coupling note above), and it is always forced ON under `/opsx:run`.
+grill_me:
+  auto: false

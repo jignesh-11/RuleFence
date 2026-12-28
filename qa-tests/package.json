@@ -1,0 +1,19 @@
+{
+  "name": "pdlc-qa-tests",
+  "version": "0.1.0-beta",
+  "private": true,
+  "description": "PDLC QA lane — codegen Playwright test cases executed black-box against a RUNNING test site (tech-agnostic, single or multi-repo). Separate from the developer scenario-test lane.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "playwright test",
+    "gate": "node qa-gate.cjs",
+    "smoke": "playwright test --grep @smoke",
+    "p1": "playwright test --grep @p1",
+    "report": "playwright show-report",
+    "postinstall": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "js-yaml": "^4.1.0"
+  }
+}

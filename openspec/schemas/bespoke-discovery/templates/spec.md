@@ -1,0 +1,37 @@
+## ADDED Requirements
+
+### Requirement: <!-- customer-visible capability -->
+
+<!-- TAG EVERY SCENARIO — the scenario-test gate requires it.
+     Put the tag on its OWN line immediately BEFORE the "#### Scenario:" heading:
+
+       @browser
+       #### Scenario: The grid shows the new column
+
+     @browser      the behaviour is only true once the UI renders it — anything a user SEES or CLICKS
+                   (a grid, a chart, a modal, client-side validation, a widget's state). Runs in a real
+                   browser and must assert the RENDERED state, not the endpoint behind it.
+     @server-only  a genuine back-end check with no UI claim (an API status, a computed value, a rule).
+                   Runs over HTTP — fast and deterministic.
+
+     Why it is mandatory: an HTTP test of a UI behaviour passes while the screen is broken — the endpoint
+     returns the right data and nothing ever renders it. The gate rejects a UI-sounding scenario that
+     carries neither tag, so an untagged spec written from this template WILL fail spec-accuracy.
+     If you are unsure, ask whether a human would have to LOOK at the screen to know it worked. -->
+
+@browser
+#### Scenario: <!-- customer-readable outcome -->
+- **GIVEN** <!-- customer-visible starting state -->
+- **WHEN** <!-- business event -->
+- **THEN** <!-- observable customer outcome -->
+
+## MODIFIED Requirements
+
+<!-- Copy the complete existing requirement before changing it. -->
+
+## REMOVED Requirements
+
+### Requirement: <!-- removed capability -->
+**Reason**: <!-- why removed -->
+
+**Migration**: <!-- customer transition -->

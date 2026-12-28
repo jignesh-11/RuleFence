@@ -1,0 +1,6 @@
+
+# PDLC installer backups — local recovery artifacts, never committed
+.pdlc-backups/
+
+# PDLC run-log writer lock (transient)
+*.jsonl.lock

@@ -1,0 +1,24 @@
+# Runner output and local state. NOTHING here belongs in a commit.
+#
+# .auth/ is the one that matters most: the harness writes your signed-in browser session there, and that
+# file holds a REAL access token and refresh token. It was not ignored, so a routine `git add -A` committed
+# a developer's live credentials. A file the framework itself creates to hold credentials must never be
+# committable — that is the whole reason this list exists.
+#
+# The rest were measured on a real project: node_modules/ 5,917 files (66 MB), reports/ 70 PNGs (5.2 MB),
+# .extracted/ 62 files regenerated every run — all untracked-but-not-ignored, so nobody could tell what
+# was safe to commit. This list is deliberately kept in step with qa-tests/.gitignore.
+
+# Saved sign-in session — LIVE CREDENTIALS. Never commit.
+.auth/
+
+# Installed dependencies
+node_modules/
+
+# Run output: cucumber JSON/HTML, failure screenshots, extracted .feature files
+reports/
+test-results/
+playwright-report/
+.extracted/
+run.json
+run.log

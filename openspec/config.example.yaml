@@ -1,0 +1,270 @@
+# =============================================================================
+# OpenSpec PDLC — Project Configuration (portable example)
+# =============================================================================
+# On install/upgrade the PDLC agent fills `context:` and `code-review:` from an
+# analysis of THIS repository. Copy to openspec/config.yaml if installing by hand.
+#
+# SWITCHING SCHEMAS: comment out the active `schema:`+`rules:` block below and
+# uncomment one of the alternative blocks at the bottom.
+# =============================================================================
+
+features:
+  tests: true      # false → PDLC generates/runs no test tasks (boot + liveness still apply)
+  browser: true    # false → PDLC generates no browser UI-validation tasks (legacy; superseded by scenario_test)
+  scenario_test: false  # true → apply authors + runs the scenario-test gate and verify RE-RUNS it as a
+                        # 100%-per-scenario hard gate (executes each spec.md scenario against the running app,
+                        # any tech). Off by default; run /opsx:test-setup to enable + configure the runner.
+                        # See openspec/SCENARIO-TEST-MANUAL.md.
+  adversarial_review: true  # An independent reviewer reads THIS CHANGE'S DIFF before verify can pass, assuming
+                        # the change is wrong and trying to prove it. It is the gate that most often finds a real
+                        # defect, so it is on by default.
+                        # COMMENT THIS LINE OUT (or set it to false) to switch it off for the project: verify
+                        # then skips it entirely and says so in its report, so a PASS is never mistaken for one
+                        # that included it. It reviews only the change's diff — never a full-codebase audit; a
+                        # review behaving like an audit was invoked wrongly, not configured wrongly.
+  spec_code_sync: true  # 3.12. The spec↔code drift gate (spec-code-sync-check.cjs) at verify-end and as an
+                        # archive precondition: spec and code must agree in BOTH directions before a change ships.
+                        # DEFAULT ON — unlike adversarial_review, verify treats an ABSENT key as ON too, so the
+                        # gate is never silently disabled. Set it to false ONLY to switch it off for the project if
+                        # it ever false-positives; verify and archive then skip it and say so in their report.
+  run_logger: false     # 3.9.1 pilot. true → record how each change's PDLC cycle actually ran (phases, gates and
+                        # their retries, skills, models, friction) in openspec/changes/<change>/run-log.jsonl,
+                        # plus run-summary.md at archive. Never stores prompts, code, command lines or identity;
+                        # stays local. See .pdlc/README.md, "Run Logger".
+  run_logger_feedback: true  # with run_logger on: archive asks ONE optional friction question (never in an
+                        # unattended run). false → never asks.
+
+# spec_code_sync — project-level knobs for the spec<->code drift gate (3.12 field fixes).
+# ALL LISTS DEFAULT EMPTY, so this block is inert unless you fill it; the gate's built-in test-folder / vendored
+# exclusions apply regardless. The upgrade adds this block if it is absent (idempotent).
+# NOTE (3.13): stack detection needs NO config — the gate reads this repo's own manifests (composer.json, go.mod,
+# pyproject.toml, Gemfile, pom.xml/build.gradle, Cargo.toml, …) at runtime and enforces spec<->code for EVERY
+# detected stack automatically. The knobs below are only the audited escape hatches.
+spec_code_sync:
+  allow: []     # project-level exemption globs, merged with each change's spec-sync-allow.txt (S2/S3)
+  infra: []     # globs that COUNT AS implementation for S1 (infra-as-code), e.g. "infra/**", "**/*.bicep", "**/*.tf"
+  exclude: []   # extra non-behaviour globs, dropped from the app-behaviour set entirely (e.g. a generated-code dir)
+  code_roots: [] # repo-root-relative folders the gate ALSO diffs when openspec lives in a SUBFOLDER and the app
+                 # code is OUTSIDE it (e.g. "src", "app"); empty = unchanged (only the openspec subfolder is scanned)
+
+# TEST LANES (optional, added by /opsx:test-setup — see SCENARIO-TEST-MANUAL.md + QA-LANE-MANUAL.md):
+#   acceptance:  runner config for the scenario-test lane (base_url, runner_dir, manage_app, browser_tag).
+#   qa:          config for the on-demand QA lane (base_url, api_url, auth, scope, engine, heal, visual, reuse).
+# Both are black-box against a running URL, so they work for any stack. /opsx:test-setup writes these blocks
+# for your project (base URL, start command, login) — nothing here is project-specific.
+#
+# APP LIFECYCLE — how the harness builds/starts/stops your app for the scenario-test lane and
+# /opsx:regression. Set ONE of these under `acceptance:`; there is no default, because a hardcoded project
+# path would boot the wrong thing on every other project. Without one, both fail with that message.
+#   services:    ANY stack, one or many processes. Each item {name, cwd, run, watch?, build?, health_url};
+#                started, health-waited and stopped in declaration order.
+#     acceptance:
+#       services:
+#         - { name: api, cwd: server, run: "npm run start", health_url: "http://localhost:4000/health" }
+#         - { name: web, cwd: client, run: "npm run dev",   health_url: "http://localhost:3000" }
+#   app_csproj:  shorthand for a SINGLE .NET app, used only when `services` is absent.
+#     acceptance:
+#       app_csproj: src/MyApp/MyApp.csproj
+
+# Task backend the PDLC lifecycle syncs to:
+#   orbit → requires openspec/orbit.yaml   |  gsheet → requires openspec/gsheet.yaml   |  none
+# If omitted but openspec/orbit.yaml exists, PDLC treats it as orbit. Run /opsx:orbit-setup
+# (or the openspec-orbit-setup skill) to configure Orbit and flip this to `orbit`.
+task_source: none
+
+# -----------------------------------------------------------------------------
+# intent-driven  |  proposal → specs + design → adr → tasks
+# Full workflow: grill-me interview, Gherkin specs, C4 diagrams, ADR tracking.
+# Best for: feature work where requirements need clarifying before coding.
+# -----------------------------------------------------------------------------
+schema: intent-driven
+rules:
+  proposal:
+    # NOTE: every rule must be a plain STRING. A bare colon inside a rule turns it into a
+    # YAML mapping (or breaks the file outright), and OpenSpec then silently drops the rules
+    # while still exiting 0. Use a `>-` block scalar, as below, whenever a rule contains ':'.
+    - >-
+      CROSS-CHANGE DEPENDENCIES (mandatory, bounded). Before writing the proposal, list the
+      changes already proposed but not yet archived with `openspec list --json`, excluding
+      this one. To DECIDE whether this change depends on one, read ONLY that change's
+      `## Why` and `## What Changes`. If it has neither heading, read the first 40 lines of
+      its `proposal.md`; failing that the `### Requirement:` headings from its
+      `specs/**/spec.md` (the minimalist schema has no proposal artifact by design); failing
+      that the first 40 lines of `tasks.md`. Skip a change only when its folder holds nothing
+      readable at all. For a dependency you DO find, read its `proposal.md` and `tasks.md` in
+      full and reuse what it already decided — schemas, API contracts, security patterns,
+      naming, integration flows. Open `design.md`, `specs/**` or `adr/**` only when those two
+      leave a specific question unanswered, and say which question sent you there. Never
+      invent a structure an upstream change has already defined. Name each dependency and
+      what you reused, and print one line beginning "Cross-change dependency check -" giving
+      the dependencies found and a count of the rest.
+    - >-
+      ENGINEERING GUIDELINES (mandatory). Before writing the proposal, read this project's
+      engineering or coding guidelines document if it has one. Find it from `context:` above,
+      from the repo's agent instructions file (CLAUDE.md, AGENTS.md, .cursorrules or the
+      equivalent), or as a root-level ENGINEERING-GUIDELINES.md / CODING-STANDARDS.md /
+      CONTRIBUTING.md. Extract the hard constraints it sets — size and layering limits, DI
+      rules, security requirements, naming conventions, named anti-patterns — and check the
+      proposed approach against them BEFORE writing it up, so the proposal cannot promise
+      something the project's own standards forbid. If the project has no such document, say
+      so in one line and carry on.
+    - >-
+      IMPACT SCOPE (mandatory, bounded). Identify every location this change touches by
+      SEARCHING, not by reading. Grep the repository for each affected component, pattern,
+      data field, route, partial and shared UI element BY NAME and record the `file:line`
+      hits. Read a file in full only when a hit is ambiguous and the decision depends on it.
+      Populate the "Impact Scope" table in proposal.md from the search results and state
+      which search terms you used, so the coverage is checkable. The proposal is incomplete
+      if a location that matched a search term is missing from the table.
+    - Must use grill-me skill
+    - Must use adversarial-authoring skill
+    - Verify all domain and technical terms against glossary/business.md and
+      glossary/technical.md. Use the exact term defined there; do not introduce synonyms.
+    - >-
+      WIREFRAME (UI work only): If a wireframe file or path is provided by the user,
+      read it in full before writing the proposal. The proposal must include a
+      "Wireframe Reference" line naming the file and confirm the wireframe is
+      signed off. Do not start the proposal without a signed-off wireframe for
+      any change that introduces or modifies a visible screen or user interaction.
+  specs:
+    - Must use gherkin-authoring skill
+    - Verify all domain and technical terms against glossary/business.md and
+      glossary/technical.md before writing scenarios.
+    - >-
+      WIREFRAME (UI work only): If a wireframe was provided for this change,
+      every scenario that covers a visible screen or interaction MUST reference
+      the wireframe screen ID it covers (e.g. sc1, sc2). A scenario with no
+      screen reference for a UI change is incomplete.
+  design:
+    - Must use c4-diagrams skill
+    - Must use security-review skill
+    - >-
+      A `## Security Considerations` section (with the security checklist) is
+      REQUIRED in design.md — add it even if the active schema's built-in design
+      template does not scaffold it (e.g. spec-driven). The security-review skill
+      produces this section; /opsx:verify hard-blocks without it.
+    - >-
+      WIREFRAME (UI work only): If a wireframe was provided, include a
+      "Wireframe Deviations" section — state "None" if the implementation
+      follows the wireframe exactly.
+  adr:
+    - Must use architectural-decision-records skill
+  tasks:
+    - Read engineering-guidelines.md (repo root) at the start of every apply session.
+    - >-
+      BUILD AND TEST ONCE PER PASS. Implement all task groups first, then run the build
+      ONCE and the test suite ONCE at the end. On a failure, fix it, re-run only the failing
+      tests, then run the full suite once. The build must be clean and the tests green
+      before verify. Do not build or test between task groups.
+    - >-
+      If a runtime error occurs during apply: fix it, then append ONE line to
+      engineering-guidelines.md in the format:
+      "Pattern: <what caused it> → Fix: <what prevents it>".
+    - Production code MUST NOT contain TODO, FIXME, mock, or placeholder markers.
+      Verify scans for these and treats any match as a CRITICAL failure blocking archive.
+
+context: |
+  <FILLED ON INSTALL/UPGRADE from a repo analysis. Describe the stack (name the
+  framework AND version, e.g. "ASP.NET Core 10"), language, app-root subfolder,
+  naming conventions, commit style, domain, dev server + runtime/liveness gate.>
+
+# Layer-3 project-specific code-review rules. The openspec-code-review skill always runs
+# universal checks + rules auto-inferred from the `context:` stack; this block adds checks
+# tailored to THIS app. The install/upgrade PDLC agent FILLS this block from the detected
+# stack (best practices current to the framework version), then the team edits it.
+# VALID YAML: a list item whose text contains a colon (or #, quotes, etc.) MUST be quoted —
+#   e.g.  - "controllers stay thin: no DbContext in a controller"
+# An unquoted `:` inside a list item makes config.yaml unparseable, and the CLI then silently
+# ignores the ENTIRE config (no schema, rules, or code-review gate). Shape:
+# code-review:
+#   architecture:
+#     - <thin controllers; data-access layering; DI/lifetime rules for the stack>
+#   performance:
+#     - <page/bound list queries; avoid N+1; framework-specific perf gotchas>
+#   security:
+#     - <authorization on every state-changing endpoint; parameterized queries;
+#       anti-forgery on state-changing form posts>
+#   # reference:  (OPTIONAL, not auto-filled) — add this key yourself ONLY if you maintain a separate
+#   # rules file; PDLC never creates openspec/code-review-context.md, so do not point reference: at a
+#   # file that does not exist (the review simply skips a missing reference file).
+
+# =============================================================================
+# ALTERNATIVE SCHEMAS ▼  (uncomment one block above `context:` to activate;
+# comment out the intent-driven block first). Priority→schema auto-selects among
+# these three: High → intent-driven, Medium → spec-driven, Low → minimalist.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# spec-driven  |  proposal → specs + design → tasks   (no ADR step)
+# Standard workhorse. Use when no durable architecture decisions are expected.
+# -----------------------------------------------------------------------------
+# schema: spec-driven
+# rules:
+#   proposal:
+#     - >-
+#       CROSS-CHANGE DEPENDENCIES (mandatory, bounded). Before writing the proposal, list the
+#       changes already proposed but not yet archived. To decide whether this change depends
+#       on one, read ONLY that change's `## Why` and `## What Changes` — falling back to the
+#       first 40 lines of `proposal.md`, then its spec's `### Requirement:` headings, then the
+#       first 40 lines of `tasks.md`. For a dependency you DO find, read its `proposal.md` and
+#       `tasks.md` in full and reuse what it decided — schemas, contracts, security patterns,
+#       naming — instead of inventing your own. Name the dependency in the proposal.
+#     - >-
+#       ENGINEERING GUIDELINES (mandatory). Before writing the proposal, read this project's
+#       engineering or coding guidelines document if it has one (named in `context:`, in the
+#       repo's agent instructions file, or a root-level ENGINEERING-GUIDELINES.md /
+#       CODING-STANDARDS.md / CONTRIBUTING.md), and check the proposed approach against the
+#       hard constraints it sets. Say so in one line if the project has none.
+#     - >-
+#       IMPACT SCOPE (mandatory, bounded). Find every affected location by GREPPING for each
+#       component, pattern, data field, route and shared UI element BY NAME and recording the
+#       `file:line` hits — do not read the codebase to find them. Populate the "Impact Scope"
+#       table in proposal.md from the search results and state the search terms you used.
+#     - Must use grill-me skill
+#     - Must use adversarial-authoring skill
+#     - Verify all domain and technical terms against glossary/business.md and
+#       glossary/technical.md. Use the exact term defined there.
+#   specs:
+#     - Must use gherkin-authoring skill
+#     - Verify all domain and technical terms against glossary before writing scenarios.
+#   design:
+#     - Must use c4-diagrams skill
+#     - Must use security-review skill
+#     - A `## Security Considerations` section (with the security checklist) is REQUIRED
+#       in design.md.
+#   tasks:
+#     - Read engineering-guidelines.md (repo root) at the start of every apply session.
+#     - >-
+#       BUILD AND TEST ONCE PER PASS. Implement all task groups first, then run the build
+#       ONCE and the test suite ONCE at the end. On a failure, fix it, re-run only the failing
+#       tests, then run the full suite once. The build must be clean and the tests green
+#       before verify. Do not build or test between task groups.
+#     - Production code MUST NOT contain TODO, FIXME, mock, or placeholder markers.
+
+# -----------------------------------------------------------------------------
+# minimalist  |  specs → tasks   (no proposal, no design, no ADR)
+# Spec-first. Use for small, well-scoped changes with no ambiguity.
+# -----------------------------------------------------------------------------
+# schema: minimalist
+# rules:
+#   specs:
+#     - >-
+#       CROSS-CHANGE DEPENDENCIES (mandatory, bounded). Before writing the specs, list the
+#       changes already proposed but not yet archived. To decide whether this change depends
+#       on one, read ONLY that change's `## Why` and `## What Changes`, or its spec's
+#       `### Requirement:` headings when it has no proposal artifact. For a dependency you DO
+#       find, read its `proposal.md` and `tasks.md` in full and reuse what it decided rather
+#       than inventing your own.
+#     - >-
+#       ENGINEERING GUIDELINES (mandatory). Before writing the specs, read this project's
+#       engineering or coding guidelines document if it has one, and keep the specs inside
+#       the hard constraints it sets.
+#     - Must use gherkin-authoring skill
+#   tasks:
+#     - Read engineering-guidelines.md (repo root) at the start of every apply session.
+#     - >-
+#       BUILD AND TEST ONCE PER PASS. Implement all task groups first, then run the build
+#       ONCE and the test suite ONCE at the end. On a failure, fix it, re-run only the failing
+#       tests, then run the full suite once. The build must be clean and the tests green
+#       before verify. Do not build or test between task groups.
+#     - Production code MUST NOT contain TODO, FIXME, mock, or placeholder markers.

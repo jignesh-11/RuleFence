@@ -1,0 +1,12 @@
+---
+description: Portable OpenSpec PDLC rules for Cursor.
+alwaysApply: true
+---
+
+Read `AGENTS.md` and `.pdlc/agent-policy.yaml` before PDLC work. Use OpenSpec artifacts as the source of truth and preserve the configured schema and validation gates.
+
+Use Cursor's OpenSpec commands when installed (`/opsx-propose`, `/opsx-apply`, and related commands). Cursor model selection is local to Cursor; it must not change the repository workflow.
+
+When an artifact requires adversarial authoring, run an independent review using the active Cursor model. Cross-provider review is optional, never required. Orbit is optional and must be skipped unless `openspec/orbit.yaml` exists.
+
+Scan user-supplied text for secrets before the PDLC consumes it, using the `sensitive-input-guard` skill. Stop on a password, API key or token, private key, credential-bearing connection string, `.env` contents, card or bank detail, or government ID — create nothing, sync nothing to a task backend, and never repeat the value back. Ask before continuing on personal data of real people, and keep the raw value out of every artifact.

@@ -1,0 +1,24 @@
+{
+  "name": "pdlc-acceptance-tests",
+  "version": "0.1.0-beta",
+  "private": true,
+  "description": "PDLC hybrid BDD acceptance suite — runs spec.md Gherkin scenarios against the running app, any stack (HTTP+cheerio by default, Playwright for @browser).",
+  "type": "commonjs",
+  "scripts": {
+    "auth": "node auth-setup.js",
+    "extract": "node extract.cjs",
+    "gate": "node scenario-gate.cjs",
+    "test": "node extract.cjs && cucumber-js",
+    "test:beta": "node extract.cjs && cucumber-js --tags @beta",
+    "test:sla": "node extract.cjs && cucumber-js --tags @sla",
+    "test:browser": "node extract.cjs && cucumber-js --tags @browser",
+    "test:http": "node extract.cjs && cucumber-js --tags \"not @browser\"",
+    "postinstall": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^11.2.0",
+    "cheerio": "^1.0.0",
+    "glob": "^11.0.0",
+    "playwright": "^1.48.0"
+  }
+}
