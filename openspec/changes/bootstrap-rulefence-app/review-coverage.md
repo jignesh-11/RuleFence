@@ -16,7 +16,11 @@
 - [x] `CHANGELOG.md` *(template baseline commit `7673fe4`)*
 - [x] `CLAUDE.md` *(template baseline commit `7673fe4`)*
 - [x] `Dockerfile` *(template baseline commit `7673fe4`)*
+- [x] `HOME-HANDOFF.md` *(setup & handoff notes; contains non-secret client_id and org ID, no credentials)*
 - [x] `README.md`
+- [x] `acceptance-tests/step_definitions/rules-management.steps.js` *(new: step definitions matching the 3 `@browser` scenarios in `rules-management-sync/spec.md`)*
+- [x] `acceptance-tests/support/pages/rules.page.js` *(new: Page Object for embedded Shopify Admin Polaris UI with iframe support and explicit waits)*
+- [x] `acceptance-tests/support/shop-db.js` *(new: lazy, non-destructive Prisma fixture helper for local dev SQLite)*
 - [x] `adr/0001-single-shopify-function-compact-metafield.md` *(template baseline commit `7673fe4`)*
 - [x] `adr/0002-portable-sqlite-dev-postgres-prod-prisma.md` *(template baseline commit `7673fe4`)*
 - [x] `adr/0003-fail-open-and-48h-uninstall-retention.md` *(template baseline commit `7673fe4`)*
@@ -28,13 +32,13 @@
 - [x] `app/lib/webhook-http.server.js`
 - [x] `app/root.jsx` *(template baseline commit `7673fe4`)*
 - [x] `app/routes.js` *(template baseline commit `7673fe4`)*
-- [x] `app/routes/__tests__/app-routes.test.js`
+- [x] `app/routes/__tests__/app-routes.test.js` *(updated: added allowlisted embedded launch params redirect preservation test)*
 - [x] `app/routes/__tests__/webhooks.test.js`
 - [x] `app/routes/_index/error.server.jsx` *(template baseline commit `7673fe4`)*
-- [x] `app/routes/_index/route.jsx`
+- [x] `app/routes/_index/route.jsx` *(updated: allowlist of Shopify embedded launch query params preserved on redirect to `/app`; non-allowlisted params dropped)*
 - [x] `app/routes/_index/styles.module.css` *(template baseline commit `7673fe4`)*
 - [x] `app/routes/app._index.jsx`
-- [x] `app/routes/app.jsx`
+- [x] `app/routes/app.jsx` *(updated: added `rel="home"` to `/app` `<s-link>` in `<s-app-nav>` so clicking RuleFence in Shopify Admin sidebar navigates to `/app` instead of `/`)*
 - [x] `app/routes/app.rules.$id.jsx`
 - [x] `app/routes/app.rules.new.jsx`
 - [x] `app/routes/auth.$.jsx`
@@ -55,7 +59,8 @@
 - [x] `app/shopify.server.js`
 - [x] `engineering-guidelines.md`
 - [x] `extensions/rulefence-validator/__tests__/evaluator.test.js`
-- [x] `extensions/rulefence-validator/package.json`
+- [x] `extensions/rulefence-validator/package.json` *(updated: added `codegen` config pointing to `schema.graphql` and `src/*.graphql`)*
+- [x] `extensions/rulefence-validator/schema.graphql` *(generated via `shopify app function schema`, API `2026-07`, 5,445 lines)*
 - [x] `extensions/rulefence-validator/shopify.extension.toml`
 - [x] `extensions/rulefence-validator/src/evaluator.js`
 - [x] `extensions/rulefence-validator/src/index.js`
@@ -68,6 +73,8 @@
 - [x] `prisma/migrations/migration_lock.toml`
 - [x] `prisma/schema.prisma`
 - [x] `public/rulefence-icon.png` *(brand app icon asset — official 1200x1200 RuleFence icon uploaded to Shopify Dev Dashboard; listed in `spec-sync-allow.txt`)*
+- [x] `scripts/setup-local.ps1` *(idempotent Windows PowerShell setup script; no hardcoded secrets, copies `.env.example` only if `.env` absent)*
+- [x] `scripts/setup-local.sh` *(idempotent macOS/Linux setup script; `set -euo pipefail`, no hardcoded secrets, copies `.env.example` only if `.env` absent)*
 - [x] `shopify.app.toml`
 - [x] `shopify.web.toml` *(template baseline commit `7673fe4`)*
 - [x] `tsconfig.json` *(template baseline commit `7673fe4`)*

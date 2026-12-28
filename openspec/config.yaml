@@ -50,6 +50,23 @@ spec_code_sync:
 # TEST LANES (optional, added by /opsx:test-setup — see SCENARIO-TEST-MANUAL.md + QA-LANE-MANUAL.md):
 #   acceptance:  runner config for the scenario-test lane (base_url, runner_dir, manage_app, browser_tag).
 #   qa:          config for the on-demand QA lane (base_url, api_url, auth, scope, engine, heal, visual, reuse).
+acceptance:
+  stack: javascript
+  base_url: http://localhost:3000
+  runner_dir: acceptance-tests
+  browser_tag: "@browser"
+  services:
+    - name: web
+      cwd: .
+      build: "npm run setup && npm run build"
+      run: "npm run start"
+      health_url: "http://localhost:3000/"
+  auth:
+    probe_path: /
+    signed_out_contains:
+      - accounts.shopify.com
+      - /login
+      - /auth/login
 # Both are black-box against a running URL, so they work for any stack. /opsx:test-setup writes these blocks
 # for your project (base URL, start command, login) — nothing here is project-specific.
 #
