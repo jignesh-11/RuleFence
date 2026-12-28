@@ -10,12 +10,10 @@ function createPrismaClient() {
   return client;
 }
 
-if (process.env.NODE_ENV !== "production") {
-  if (!global.prismaGlobal) {
-    global.prismaGlobal = createPrismaClient();
-  }
+if (!globalThis.prismaGlobal) {
+  globalThis.prismaGlobal = createPrismaClient();
 }
 
-const prisma = global.prismaGlobal ?? createPrismaClient();
+const prisma = globalThis.prismaGlobal;
 
 export default prisma;

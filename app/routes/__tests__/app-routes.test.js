@@ -12,6 +12,7 @@ vi.mock("../../shopify.server", () => ({
   authenticate: {
     admin: (...args) => authenticateAdminMock(...args),
   },
+  login: vi.fn(),
   boundary: {
     headers: (args) => args,
   },
@@ -33,6 +34,7 @@ vi.mock("../../services/rules.server", async () => {
 });
 
 import { ServiceError } from "../../services/rules.server";
+import { loader as rootIndexLoader } from "../_index/route.jsx";
 import { action as indexAction } from "../app._index.jsx";
 import { action as newAction } from "../app.rules.new.jsx";
 import { action as editAction } from "../app.rules.$id.jsx";
@@ -179,5 +181,32 @@ describe("embedded app routes & auth helpers", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("preserves Shopify embedded launch params when redirecting / to /app", async () => {
+    try {
+      await rootIndexLoader({
+        request: new Request(
+          "https://app.example/?shop=DEMO.myshopify.com&host=abc123&embedded=1&hmac=sig&id_token=tok&locale=en&session=sess&timestamp=12345&admin_theme=admin-next&dev-console=show&evil=drop",
+        ),
+      });
+      throw new Error("Expected redirect");
+    } catch (res) {
+      expect(res.status).toBe(302);
+      const location = res.headers.get("Location");
+      expect(location).toContain("/app?");
+      const redirected = new URL(location, "https://app.example");
+      expect(redirected.searchParams.get("shop")).toBe("demo.myshopify.com");
+      expect(redirected.searchParams.get("host")).toBe("abc123");
+      expect(redirected.searchParams.get("embedded")).toBe("1");
+      expect(redirected.searchParams.get("hmac")).toBe("sig");
+      expect(redirected.searchParams.get("id_token")).toBe("tok");
+      expect(redirected.searchParams.get("locale")).toBe("en");
+      expect(redirected.searchParams.get("session")).toBe("sess");
+      expect(redirected.searchParams.get("timestamp")).toBe("12345");
+      expect(redirected.searchParams.get("admin_theme")).toBe("admin-next");
+      expect(redirected.searchParams.get("dev-console")).toBe("show");
+      expect(redirected.searchParams.get("evil")).toBeNull();
+    }
   });
 });

@@ -42,3 +42,7 @@ database.sqlite
 # React Router generated files
 .react-router/
 /dist/
+
+# Vercel build artifacts
+.vercel/
+.vercel-prisma/

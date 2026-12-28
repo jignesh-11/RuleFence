@@ -22,9 +22,21 @@ export const loader = async ({ request }) => {
     }
     const safeParams = new URLSearchParams();
     safeParams.set("shop", normalizedShop);
-    const host = url.searchParams.get("host");
-    if (host) {
-      safeParams.set("host", host);
+    for (const key of [
+      "host",
+      "embedded",
+      "hmac",
+      "id_token",
+      "locale",
+      "session",
+      "timestamp",
+      "admin_theme",
+      "dev-console",
+    ]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) {
+        safeParams.set(key, value);
+      }
     }
     throw redirect(`/app?${safeParams.toString()}`);
   }
