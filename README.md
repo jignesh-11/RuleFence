@@ -8,16 +8,17 @@
 - **Flat, predictable pricing** — Free / Starter / Pro monthly tiers with no surprise per-order fees.
 
 ## Planned v1 Features
-- Order value limits (min / max subtotal)
+- Order value limits (min / max subtotal) — active in bootstrap
 - Quantity & case-pack multiples (min / max total, per-product/variant, buy in multiples of N)
 - Scoped rules (product tags, collections, customer tags for B2B/wholesale, countries)
-- Custom checkout error messages with placeholders (`{{min}}`, `{{current}}`, `{{product}}`)
+- Custom checkout error messages with template tokens (`{{min}}`, `{{max}}`, `{{current}}`)
 - Schedule windows (start/end dates for flash drops) & admin rule preview/tester
 
-## Planned Stack
-- **Embedded App:** Shopify React Router (Remix), Polaris UI, App Bridge, Prisma
-- **API:** GraphQL Admin API only, Shopify Billing API (`appSubscriptionCreate`)
+## Stack
+- **Embedded App:** JavaScript Shopify React Router (`7.18.2`), Polaris web components, App Bridge, Prisma (`SQLite` in dev, `PostgreSQL` in prod)
+- **API:** GraphQL Admin API only (API version `2026-07`), Shopify Billing API (`appSubscriptionCreate`, upcoming)
 - **Validation Engine:** Single Shopify Function targeting `cart.validations.generate.run` (WebAssembly, < 256 KiB)
+- **Tests:** Vitest unit test suite (`npm test`)
 - **Workflow:** OpenSpec PDLC v3.16 with Antigravity (`agy`) CLI support
 
 ## Development Workflow (OpenSpec PDLC)

@@ -17,9 +17,9 @@ module.exports = {
   env: {
     browser: true,
     commonjs: true,
-    es6: true,
+    es2022: true,
   },
-  ignorePatterns: ["!**/.server", "!**/.client"],
+  ignorePatterns: ["!**/.server", "!**/.client", "acceptance-tests/**", "qa-tests/**"],
 
   // Base config
   extends: ["eslint:recommended"],

@@ -1,0 +1,13 @@
+# Audited spec-code-sync exemptions for bootstrap-rulefence-app
+# Format: repo-relative path glob (# comments allowed)
+
+# Brand app icon asset (official 1200x1200 RuleFence icon uploaded to Shopify Dev Dashboard)
+public/rulefence-icon.png
+
+# Template baseline files committed in 7673fe4 ("Inital") — unchanged framework/tooling scaffolding
+.graphqlrc.js
+app/root.jsx
+app/routes.js
+app/routes/_index/error.server.jsx
+app/routes/auth.login/error.server.jsx
+vite.config.js

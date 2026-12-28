@@ -1,335 +1,394 @@
-import { useEffect } from "react";
-import { useFetcher } from "react-router";
-import { useAppBridge } from "@shopify/app-bridge-react";
+import { useEffect, useState } from "react";
+import {
+  Form,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+} from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
+import { formatMinorUnits } from "../lib/currency";
+import {
+  deleteRule,
+  dismissCurrencyWarning,
+  getShopOverview,
+  retryShopSync,
+  ServiceError,
+  toggleRule,
+} from "../services/rules.server";
 
 export const loader = async ({ request }) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const url = new URL(request.url);
+  const rawPage = Number(url.searchParams.get("page") || "1");
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
 
-  return null;
+  const overview = await getShopOverview({
+    db: prisma,
+    shopDomain: session.shop,
+    page,
+  });
+
+  return { overview };
 };
 
 export const action = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
-  const color = ["Red", "Orange", "Yellow", "Green"][
-    Math.floor(Math.random() * 4)
-  ];
-  const response = await admin.graphql(
-    `#graphql
-      mutation populateProduct($product: ProductCreateInput!) {
-        productCreate(product: $product) {
-          product {
-            id
-            title
-            handle
-            status
-            variants(first: 10) {
-              edges {
-                node {
-                  id
-                  price
-                  barcode
-                  createdAt
-                }
-              }
-            }
-            demoInfo: metafield(namespace: "$app", key: "demo_info") {
-              jsonValue
-            }
-          }
-        }
-      }`,
-    {
-      variables: {
-        product: {
-          title: `${color} Snowboard`,
-          metafields: [
-            {
-              namespace: "$app",
-              key: "demo_info",
-              value: "Created by React Router Template",
-            },
-          ],
-        },
-      },
-    },
-  );
-  const responseJson = await response.json();
-  const product = responseJson.data.productCreate.product;
-  const variantId = product.variants.edges[0].node.id;
-  const variantResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpdateVariant($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
-      productVariantsBulkUpdate(productId: $productId, variants: $variants) {
-        productVariants {
-          id
-          price
-          barcode
-          createdAt
-        }
-      }
-    }`,
-    {
-      variables: {
-        productId: product.id,
-        variants: [{ id: variantId, price: "100.00" }],
-      },
-    },
-  );
-  const variantResponseJson = await variantResponse.json();
-  const metaobjectResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpsertMetaobject($handle: MetaobjectHandleInput!, $values: JSON!) {
-      metaobjectUpsert(handle: $handle, values: $values) {
-        metaobject {
-          id
-          handle
-          values
-        }
-        userErrors {
-          field
-          message
-        }
-      }
-    }`,
-    {
-      variables: {
-        handle: {
-          type: "$app:example",
-          handle: "demo-entry",
-        },
-        values: {
-          title: "Demo Entry",
-          description:
-            "This metaobject was created by the Shopify app template to demonstrate the metaobject API.",
-        },
-      },
-    },
-  );
-  const metaobjectResponseJson = await metaobjectResponse.json();
+  if (request.method !== "POST") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
+    });
+  }
 
-  return {
-    product: responseJson.data.productCreate.product,
-    variant: variantResponseJson.data.productVariantsBulkUpdate.productVariants,
-    metaobject: metaobjectResponseJson.data.metaobjectUpsert.metaobject,
-  };
+  const { admin, session } = await authenticate.admin(request);
+  const formData = await request.formData();
+  const intent = String(formData.get("intent") || "");
+
+  try {
+    if (intent === "dismiss_currency_warning") {
+      await dismissCurrencyWarning({
+        db: prisma,
+        shopDomain: session.shop,
+      });
+      return {
+        ok: true,
+        intent,
+        syncStatus: "synced",
+        message: "Currency change notice dismissed.",
+      };
+    }
+
+    if (intent === "retry_sync") {
+      const sync = await retryShopSync({
+        db: prisma,
+        shopDomain: session.shop,
+        admin,
+      });
+      if (!sync.ok) {
+        return {
+          ok: false,
+          intent,
+          syncStatus: sync.syncStatus || "out_of_sync",
+          error: sync.error || "Sync failed. Please retry shortly.",
+        };
+      }
+      return {
+        ok: true,
+        intent,
+        syncStatus: "synced",
+        message: "Validation rules synced to Shopify.",
+      };
+    }
+
+    if (intent === "toggle") {
+      const ruleId = String(formData.get("ruleId") || "");
+      const enabled = String(formData.get("enabled") || "") === "true";
+      const result = await toggleRule({
+        db: prisma,
+        shopDomain: session.shop,
+        ruleId,
+        enabled,
+        admin,
+      });
+      return {
+        ok: true,
+        intent,
+        syncStatus: result.sync.syncStatus,
+        message: result.sync.ok
+          ? `Rule ${enabled ? "enabled" : "disabled"} and synced.`
+          : "Rule updated, but Shopify sync is pending retry.",
+      };
+    }
+
+    if (intent === "delete") {
+      const ruleId = String(formData.get("ruleId") || "");
+      const result = await deleteRule({
+        db: prisma,
+        shopDomain: session.shop,
+        ruleId,
+        admin,
+      });
+      return {
+        ok: true,
+        intent,
+        syncStatus: result.sync.syncStatus,
+        message: result.sync.ok
+          ? "Rule deleted and synced."
+          : "Rule deleted, but Shopify sync is pending retry.",
+      };
+    }
+
+    return Response.json(
+      { ok: false, intent, error: "Unsupported action" },
+      { status: 400 },
+    );
+  } catch (error) {
+    if (error instanceof ServiceError) {
+      return Response.json(
+        { ok: false, intent, error: error.message, code: error.code },
+        { status: error.status },
+      );
+    }
+    return Response.json(
+      { ok: false, intent, error: "Unexpected error processing request." },
+      { status: 500 },
+    );
+  }
 };
 
-export default function Index() {
-  const fetcher = useFetcher();
-  const shopify = useAppBridge();
-  const isLoading =
-    ["loading", "submitting"].includes(fetcher.state) &&
-    fetcher.formMethod === "POST";
+function formatRuleBounds(rule, currencyCode) {
+  const parts = [];
+  if (rule.minAmountMinor !== null && rule.minAmountMinor !== undefined) {
+    parts.push(
+      `Min ${formatMinorUnits(rule.minAmountMinor, currencyCode)} ${currencyCode}`,
+    );
+  }
+  if (rule.maxAmountMinor !== null && rule.maxAmountMinor !== undefined) {
+    parts.push(
+      `Max ${formatMinorUnits(rule.maxAmountMinor, currencyCode)} ${currencyCode}`,
+    );
+  }
+  return parts.join(" · ") || "Not configured";
+}
+
+export default function RulesIndex() {
+  const { overview } = useLoaderData();
+  const actionData = useActionData();
+  const navigation = useNavigation();
+  const [confirmDeleteRule, setConfirmDeleteRule] = useState(null);
+
+  const isSubmitting = navigation.state === "submitting";
+  const hasRules =
+    overview.rules.length > 0 || overview.pagination.totalCount > 0;
+  const isOutOfSync = overview.syncStatus === "out_of_sync";
+  const isWarningMessage =
+    actionData?.ok && actionData?.syncStatus === "out_of_sync";
 
   useEffect(() => {
-    if (fetcher.data?.product?.id) {
-      shopify.toast.show("Product created");
+    if (actionData?.intent === "delete") {
+      setConfirmDeleteRule(null);
     }
-  }, [fetcher.data?.product?.id, shopify]);
-  const generateProduct = () => fetcher.submit({}, { method: "POST" });
+  }, [actionData]);
 
   return (
-    <s-page heading="Shopify app template">
-      <s-button slot="primary-action" onClick={generateProduct}>
-        Generate a product
-      </s-button>
+    <s-page heading="RuleFence: Order & Cart Limits">
+      <s-link slot="primary-action" href="/app/rules/new">
+        Create rule
+      </s-link>
 
-      <s-section heading="Congrats on creating a new Shopify app 🎉">
-        <s-paragraph>
-          This embedded app template uses{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/tools/app-bridge"
-            target="_blank"
+      <s-stack direction="block" gap="base">
+        <s-section heading="Status overview">
+          <s-stack direction="inline" gap="base">
+            <s-badge tone="info">{overview.planLabel} plan</s-badge>
+            <s-badge tone={isOutOfSync ? "warning" : "success"}>
+              {isOutOfSync ? "Out of sync" : "Synced"}
+            </s-badge>
+            <s-text>
+              Active subtotal rules: {overview.activeOrderSubtotalCount} /{" "}
+              {overview.maxActiveOrderSubtotalRules}
+            </s-text>
+            <s-text>
+              Total rules: {overview.pagination.totalCount} /{" "}
+              {overview.maxTotalRules}
+            </s-text>
+            <s-text>
+              Payload budget: {overview.payloadBytes} /{" "}
+              {overview.maxPayloadBytes} bytes
+            </s-text>
+          </s-stack>
+        </s-section>
+
+        {actionData?.error && (
+          <s-banner tone="critical" heading="Action failed">
+            <s-paragraph>{actionData.error}</s-paragraph>
+          </s-banner>
+        )}
+
+        {actionData?.ok && actionData?.message && (
+          <s-banner
+            tone={isWarningMessage ? "warning" : "success"}
+            heading={isWarningMessage ? "Saved with sync pending" : "Updated"}
           >
-            App Bridge
-          </s-link>{" "}
-          interface examples like an{" "}
-          <s-link href="/app/additional">additional page in the app nav</s-link>
-          , as well as an{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
+            <s-paragraph>{actionData.message}</s-paragraph>
+          </s-banner>
+        )}
+
+        {overview.currencyChanged && (
+          <s-banner
+            tone="warning"
+            heading="Store currency changed — rules auto-disabled"
           >
-            Admin GraphQL
-          </s-link>{" "}
-          mutation demo, to provide a starting point for app development.
-        </s-paragraph>
-      </s-section>
-      <s-section heading="Get started with products">
-        <s-paragraph>
-          Generate a product with GraphQL and get the JSON output for that
-          product. Learn more about the{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql/latest/mutations/productCreate"
-            target="_blank"
-          >
-            productCreate
-          </s-link>{" "}
-          mutation in our API references. Includes a product{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data/metafields"
-            target="_blank"
-          >
-            metafield
-          </s-link>{" "}
-          and{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data/metaobjects"
-            target="_blank"
-          >
-            metaobject
-          </s-link>
-          .
-        </s-paragraph>
-        <s-stack direction="inline" gap="base">
-          <s-button
-            onClick={generateProduct}
-            {...(isLoading ? { loading: true } : {})}
-          >
-            Generate a product
-          </s-button>
-          {fetcher.data?.product && (
-            <s-button
-              onClick={() => {
-                shopify.intents.invoke?.("edit:shopify/Product", {
-                  value: fetcher.data?.product?.id,
-                });
-              }}
-              target="_blank"
-              variant="tertiary"
-            >
-              Edit product
-            </s-button>
-          )}
-        </s-stack>
-        {fetcher.data?.product && (
-          <s-section heading="productCreate mutation">
             <s-stack direction="block" gap="base">
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre
-                  style={{
-                    margin: 0,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                  }}
-                >
-                  <code>{JSON.stringify(fetcher.data.product, null, 2)}</code>
-                </pre>
-              </s-box>
+              <s-paragraph>
+                Your store currency changed from {overview.previousCurrencyCode}{" "}
+                to {overview.currencyCode}. Existing Order Subtotal Rules were
+                disabled with their minor-unit values preserved. Please review
+                each rule and re-enable it when ready.
+              </s-paragraph>
+              <Form method="post">
+                <input
+                  type="hidden"
+                  name="intent"
+                  value="dismiss_currency_warning"
+                />
+                <s-button type="submit" disabled={isSubmitting}>
+                  Dismiss notice
+                </s-button>
+              </Form>
+            </s-stack>
+          </s-banner>
+        )}
 
-              <s-heading>productVariantsBulkUpdate mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre
-                  style={{
-                    margin: 0,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                  }}
-                >
-                  <code>{JSON.stringify(fetcher.data.variant, null, 2)}</code>
-                </pre>
-              </s-box>
+        {overview.overEntitled && overview.retryBlockReason && (
+          <s-banner tone="critical" heading="Active rules exceed plan limit">
+            <s-paragraph>{overview.retryBlockReason}</s-paragraph>
+          </s-banner>
+        )}
 
-              <s-heading>metaobjectUpsert mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre
-                  style={{
-                    margin: 0,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                  }}
+        {isOutOfSync && (
+          <s-banner tone="warning" heading="Shopify sync required">
+            <s-stack direction="block" gap="base">
+              <s-paragraph>
+                {overview.syncError ||
+                  "Changes are saved locally, but Shopify has not accepted the latest rule configuration yet."}
+              </s-paragraph>
+              <Form method="post">
+                <input type="hidden" name="intent" value="retry_sync" />
+                <s-button
+                  type="submit"
+                  disabled={!overview.canRetrySync || isSubmitting}
                 >
-                  <code>
-                    {JSON.stringify(fetcher.data.metaobject, null, 2)}
-                  </code>
-                </pre>
-              </s-box>
+                  Retry Sync
+                </s-button>
+              </Form>
+            </s-stack>
+          </s-banner>
+        )}
+
+        {confirmDeleteRule && (
+          <s-banner tone="critical" heading="Confirm rule deletion">
+            <s-stack direction="block" gap="base">
+              <s-paragraph>
+                Delete &ldquo;{confirmDeleteRule.name}&rdquo;? Active checkout
+                validation rules will re-sync immediately.
+              </s-paragraph>
+              <s-stack direction="inline" gap="base">
+                <Form method="post">
+                  <input type="hidden" name="intent" value="delete" />
+                  <input
+                    type="hidden"
+                    name="ruleId"
+                    value={confirmDeleteRule.id}
+                  />
+                  <s-button
+                    type="submit"
+                    tone="critical"
+                    disabled={isSubmitting}
+                  >
+                    Confirm delete
+                  </s-button>
+                </Form>
+                <s-button
+                  disabled={isSubmitting}
+                  onClick={() => setConfirmDeleteRule(null)}
+                >
+                  Cancel
+                </s-button>
+              </s-stack>
+            </s-stack>
+          </s-banner>
+        )}
+
+        {!hasRules ? (
+          <s-section heading="No rules configured yet">
+            <s-stack direction="block" gap="base">
+              <s-paragraph>
+                Create your first Order Subtotal Rule to enforce minimum or
+                maximum cart and checkout order totals across standard and
+                express checkouts.
+              </s-paragraph>
+              <s-button href="/app/rules/new" variant="primary">
+                Create rule
+              </s-button>
+            </s-stack>
+          </s-section>
+        ) : (
+          <s-section heading="Order Subtotal Rules">
+            <s-stack direction="block" gap="base">
+              {overview.rules.map((rule) => (
+                <s-box
+                  key={rule.id}
+                  padding="base"
+                  borderWidth="base"
+                  borderRadius="base"
+                >
+                  <s-stack direction="block" gap="small">
+                    <s-stack direction="inline" gap="base">
+                      <s-heading>{rule.name}</s-heading>
+                      <s-badge tone={rule.enabled ? "success" : "info"}>
+                        {rule.enabled ? "Active" : "Draft"}
+                      </s-badge>
+                      <s-text color="subdued">Priority {rule.priority}</s-text>
+                    </s-stack>
+                    <s-paragraph>
+                      {formatRuleBounds(rule, overview.currencyCode)}
+                    </s-paragraph>
+                    {rule.customMessage && (
+                      <s-paragraph>
+                        <s-text color="subdued">
+                          Message: {rule.customMessage}
+                        </s-text>
+                      </s-paragraph>
+                    )}
+                    <s-stack direction="inline" gap="base">
+                      <s-link href={`/app/rules/${rule.id}`}>Edit</s-link>
+                      <Form method="post">
+                        <input type="hidden" name="intent" value="toggle" />
+                        <input type="hidden" name="ruleId" value={rule.id} />
+                        <input
+                          type="hidden"
+                          name="enabled"
+                          value={rule.enabled ? "false" : "true"}
+                        />
+                        <s-button type="submit" disabled={isSubmitting}>
+                          {rule.enabled ? "Disable" : "Enable"}
+                        </s-button>
+                      </Form>
+                      <s-button
+                        tone="critical"
+                        disabled={isSubmitting}
+                        onClick={() => setConfirmDeleteRule(rule)}
+                      >
+                        Delete
+                      </s-button>
+                    </s-stack>
+                  </s-stack>
+                </s-box>
+              ))}
+
+              {overview.pagination.totalPages > 1 && (
+                <s-stack direction="inline" gap="base">
+                  {overview.pagination.page > 1 && (
+                    <s-link href={`/app?page=${overview.pagination.page - 1}`}>
+                      Previous
+                    </s-link>
+                  )}
+                  <s-text>
+                    Page {overview.pagination.page} of{" "}
+                    {overview.pagination.totalPages}
+                  </s-text>
+                  {overview.pagination.page < overview.pagination.totalPages && (
+                    <s-link href={`/app?page=${overview.pagination.page + 1}`}>
+                      Next
+                    </s-link>
+                  )}
+                </s-stack>
+              )}
             </s-stack>
           </s-section>
         )}
-      </s-section>
-
-      <s-section slot="aside" heading="App template specs">
-        <s-paragraph>
-          <s-text>Framework: </s-text>
-          <s-link href="https://reactrouter.com/" target="_blank">
-            React Router
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Interface: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/app-home/using-polaris-components"
-            target="_blank"
-          >
-            Polaris web components
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>API: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            GraphQL
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Custom data: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data"
-            target="_blank"
-          >
-            Metafields &amp; metaobjects
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Database: </s-text>
-          <s-link href="https://www.prisma.io/" target="_blank">
-            Prisma
-          </s-link>
-        </s-paragraph>
-      </s-section>
-
-      <s-section slot="aside" heading="Next steps">
-        <s-unordered-list>
-          <s-list-item>
-            Build an{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/getting-started/build-app-example"
-              target="_blank"
-            >
-              example app
-            </s-link>
-          </s-list-item>
-          <s-list-item>
-            Explore Shopify&apos;s API with{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/tools/graphiql-admin-api"
-              target="_blank"
-            >
-              GraphiQL
-            </s-link>
-          </s-list-item>
-        </s-unordered-list>
-      </s-section>
+      </s-stack>
     </s-page>
   );
 }

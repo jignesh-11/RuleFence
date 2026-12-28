@@ -1,34 +1,94 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// Portability note (dev SQLite -> production PostgreSQL):
+// All business models use portable Prisma types (String, Int, Boolean, DateTime, cuid()).
+// Avoid native enum, Json, and @db.* attributes. For PostgreSQL production deployment,
+// change provider to "postgresql", replace SQLite migrations, and generate a baseline migration.
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
-// enough when changing adapters.
-// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
   provider = "sqlite"
-  url      = "file:dev.sqlite"
+  url      = env("DATABASE_URL")
 }
 
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([shop])
+}
+
+model Shop {
+  id                   String    @id @default(cuid())
+  shop                 String    @unique
+  planTier             String    @default("free")
+  currencyCode         String    @default("USD")
+  previousCurrencyCode String?
+  currencyChangedAt    DateTime?
+  syncStatus           String    @default("synced")
+  syncError            String?
+  validationId         String?
+  metafieldDigest      String?
+  nextRuleKey          Int       @default(1)
+  lastInstalledAt      DateTime  @default(now())
+  lastUninstalledAt    DateTime?
+  uninstalledAt        DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  rules                Rule[]
+}
+
+model Rule {
+  id               String   @id @default(cuid())
+  shopId           String
+  shop             Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  compactKey       Int
+  name             String
+  type             String   @default("order_min_max_subtotal")
+  enabled          Boolean  @default(true)
+  priority         Int      @default(0)
+  minAmountMinor   Int?
+  maxAmountMinor   Int?
+  minQuantity      Int?
+  maxQuantity      Int?
+  casePackMultiple Int?
+  scopeType        String   @default("all")
+  scopeIdsJson     String?
+  customMessage    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([id, shopId])
+  @@unique([shopId, compactKey])
+  @@index([shopId, enabled, priority])
+}
+
+model WebhookReceipt {
+  id         String   @id @default(cuid())
+  webhookId  String   @unique
+  topic      String
+  shop       String
+  receivedAt DateTime @default(now())
+
+  @@index([shop, receivedAt])
 }

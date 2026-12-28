@@ -16,14 +16,24 @@ node_modules
 /app/public/build
 /prisma/dev.sqlite
 /prisma/dev.sqlite-journal
+/prisma/*.db
+/prisma/*.db-journal
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-journal
 database.sqlite
 
 # Local secrets & environment — NEVER commit
 .env
 .env.*
+!.env.example
 
 # Extension build outputs
 /extensions/*/dist
+/extensions/*/generated
 
 # Shopify CLI local state
 .shopify/*
@@ -31,3 +41,4 @@ database.sqlite
 
 # React Router generated files
 .react-router/
+/dist/

@@ -1,0 +1,22 @@
+query RunInput {
+  buyerJourney {
+    step
+  }
+  presentmentCurrencyRate
+  cart {
+    lines {
+      id
+    }
+    cost {
+      subtotalAmount {
+        amount
+        currencyCode
+      }
+    }
+  }
+  validation {
+    metafield(namespace: "$app:rulefence", key: "config") {
+      value
+    }
+  }
+}

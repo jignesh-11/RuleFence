@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Single Shopify Function evaluates compact Rule Metafield with versioned schema
-RuleFence SHALL run all active rules inside a single zero-runtime-dependency Shopify Function targeting `cart.validations.generate.run` (API `2026-01`, compiled Wasm `< 256 KiB`), reading a single `$app:rulefence` / `config` JSON Rule Metafield (`v: 1`) attached to the Validation Resource. It SHALL return `{ operations: [{ validationAdd: { errors } }] }` with target `"$.cart"` for all failing rules in deterministic priority order, or `{ operations: [] }` when no rule fails.
+RuleFence SHALL run all active rules inside a single zero-runtime-dependency Shopify Function targeting `cart.validations.generate.run` (API `2026-07`, compiled Wasm `< 256 KiB`), reading a single `$app:rulefence` / `config` JSON Rule Metafield (`v: 1`) attached to the Validation Resource. It SHALL return `{ operations: [{ validationAdd: { errors } }] }` with target `"$.cart"` for all failing rules in deterministic priority order, or `{ operations: [] }` when no rule fails.
 
 @server-only
 #### Scenario: Missing, null, or malformed Rule Metafield fails open

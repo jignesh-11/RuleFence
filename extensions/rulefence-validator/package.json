@@ -1,0 +1,14 @@
+{
+  "name": "rulefence-validator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "shopify app function build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shopify/shopify_function": "~2.0.0"
+  }
+}

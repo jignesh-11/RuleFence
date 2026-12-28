@@ -1,0 +1,17 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "rulefence-validator"
+handle = "rulefence-validator"
+uid = "fe3efa08-6cd2-f052-0356-2fbe870cba7052c2d900"
+type = "function"
+description = "Enforces RuleFence cart and checkout Order Subtotal Rules from a single compact $app metafield."
+
+  [[extensions.targeting]]
+  target = "cart.validations.generate.run"
+  input_query = "src/run.graphql"
+  export = "cart-validations-generate-run"
+
+  [extensions.build]
+  command = ""
+  path = "dist/function.wasm"

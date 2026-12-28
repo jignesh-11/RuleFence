@@ -184,7 +184,7 @@ context: |
   and country scoping, schedule windows, custom error messages) for all Shopify plans
   (Basic, Grow, Advanced, Plus) including express checkouts (Shop Pay, Apple Pay,
   PayPal, Google Pay).
-  Dev server + liveness gate: not configured yet (set after Shopify app scaffolding).
+  Dev server + liveness gate: `npm run dev` (Shopify CLI tunnel via `shopify app dev`) or local HTTP server `npm run start` (after `npm run build` and `npx prisma migrate deploy`), liveness probe `GET /` returning HTTP 200.
 
 # Layer-3 project-specific code-review rules. The openspec-code-review skill always runs
 # universal checks + rules auto-inferred from the `context:` stack; this block adds checks

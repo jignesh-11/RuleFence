@@ -1,6 +1,6 @@
 ## Context
 
-RuleFence: Order & Cart Limits is a greenfield paid public Shopify App Store app (`openspec/config.yaml:156`) targeting all Shopify plans (Basic, Grow, Advanced, Plus) and Express Checkouts (Shop Pay, Apple Pay, PayPal, Google Pay). This bootstrap change stands up the Embedded App (`@shopify/shopify-app-react-router`, API version `2026-01`, TypeScript strict mode), mandatory Privacy Compliance Webhooks, a single zero-dependency Shopify Function (`cart.validations.generate.run`, Wasm `< 256 KiB`), a portable Prisma ORM schema (SQLite dev / PostgreSQL-ready), server-side Entitlement Service (`Free`: 1 active Order Subtotal Rule), Rule Sync Service (`$app:rulefence` / `config`, `< 9,500` UTF-8 bytes), and minimal Polaris UI.
+RuleFence: Order & Cart Limits is a greenfield paid public Shopify App Store app (`openspec/config.yaml:156`) targeting all Shopify plans (Basic, Grow, Advanced, Plus) and Express Checkouts (Shop Pay, Apple Pay, PayPal, Google Pay). This bootstrap change stands up the Embedded App (`@shopify/shopify-app-react-router`, API version `2026-07` / `ApiVersion.July26`, JavaScript React Router `7.18.2`), mandatory Privacy Compliance Webhooks, a single zero-dependency Shopify Function (`cart.validations.generate.run`, Wasm `< 256 KiB`), a portable Prisma ORM schema (SQLite dev / PostgreSQL-ready), server-side Entitlement Service (`Free`: 1 active Order Subtotal Rule), Rule Sync Service (`$app:rulefence` / `config`, `< 9,500` UTF-8 bytes), and minimal Polaris UI.
 
 No repository ADRs apply to the app domain (`qa-tests/ADR-qa-engine.md` covers the PDLC QA engine only). No wireframe was provided; the UI uses baseline Polaris Embedded App patterns (`EmptyState`, `IndexTable`/`Card`, `FormLayout`, `Banner`, `Modal`).
 
@@ -28,7 +28,7 @@ flowchart LR
   merchant["Merchant (Store Staff)"]
   buyer["Buyer (Storefront / Express Checkout)"]
   rulefence["RuleFence Embedded App (React Router v7 + Wasm Function)"]
-  shopifyAdmin["Shopify Admin & GraphQL API (2026-01)"]
+  shopifyAdmin["Shopify Admin & GraphQL API (2026-07)"]
   shopifyEdge["Shopify Checkout Edge Runtime"]
 
   merchant -->|"Configures Order Subtotal Rules (Session Token)"| rulefence
@@ -55,7 +55,7 @@ flowchart TB
     db[("Database (SQLite dev / PostgreSQL prod)")]
   end
 
-  subgraph ShopifyCloud["Shopify Platform (API 2026-01)"]
+  subgraph ShopifyCloud["Shopify Platform (API 2026-07)"]
     gql["GraphQL Admin API"]
     validation["Validation Resource (gid://shopify/Validation/...)"]
     metafield["Rule Metafield ($app:rulefence / config, JSON v1, < 9,500 B)"]
@@ -143,8 +143,8 @@ sequenceDiagram
 
 ### 4. Portable Prisma Schema (SQLite Dev → PostgreSQL Prod)
 - **Decision:** Single `prisma/schema.prisma` using `provider = "sqlite"` for dev with strictly portable types (`String`, `Int`, `Boolean`, `DateTime`, `cuid()` PKs; NO native `enum`, `Json`, autoincrement-dependent business logic, or `@db.*` annotations):
-  - `Session`: standard schema required by `@shopify/shopify-app-session-storage-prisma` (Offline Sessions only; optional PII fields left unused/null).
-  - `Shop`: `id` (`cuid`), `shop` (`@unique`), `planTier` (`"free"` | `"starter"` | `"pro"`), `currencyCode`, `syncStatus` (`"synced"` | `"out_of_sync"`), `syncError`, `validationId`, `metafieldDigest`, `nextRuleKey` (`Int`, monotonically incremented per Shop for compact metafield `k`), `lastInstalledAt` (`DateTime`, updated **only** in `afterAuth`), `uninstalledAt`, `createdAt`, `updatedAt`.
+  - `Session`: standard schema required by `@shopify/shopify-app-session-storage-prisma` (Offline Sessions only; optional PII fields left unused/null) plus `createdAt DateTime @default(now())` for scoping uninstall session deletion and verifying live reinstalls.
+  - `Shop`: `id` (`cuid`), `shop` (`@unique`), `planTier` (`"free"` | `"starter"` | `"pro"`), `currencyCode`, `previousCurrencyCode` (`String?`), `currencyChangedAt` (`DateTime?`), `syncStatus` (`"synced"` | `"out_of_sync"`), `syncError`, `validationId`, `metafieldDigest`, `nextRuleKey` (`Int`, monotonically incremented per Shop for compact metafield `k`), `lastInstalledAt` (`DateTime`, updated **only** in `afterAuth`), `lastUninstalledAt` (`DateTime?`, preserved across reinstalls for Option A `shop/redact` guarding), `uninstalledAt`, `createdAt`, `updatedAt`.
   - `Rule`: `id` (`cuid`), `shopId` (FK to `Shop`, indexed, plus `@@unique([id, shopId])` for IDOR-safe scoping), `compactKey` (`Int`, unique per `[shopId, compactKey]`), `name`, `type` (`"order_min_max_subtotal"` | `"quantity_min_max"` | `"case_pack_multiple"`), `enabled` (`Boolean`), `priority` (`Int`), `minAmountMinor` (`Int?`, capped safely below PostgreSQL `INT4` max `2,147,483,647`), `maxAmountMinor` (`Int?`, capped safely below `INT4` max), `minQuantity` (`Int?`), `maxQuantity` (`Int?`), `casePackMultiple` (`Int?`), `scopeType` (`"all"` | `"products"` | `"variants"`), `scopeIdsJson` (`String?`), `customMessage` (`String?`), `createdAt`, `updatedAt`.
   - `WebhookReceipt`: `id` (`cuid`), `webhookId` (`@unique`), `topic`, `shop`, `receivedAt` (inserted inside the same `prisma.$transaction` as webhook mutations).
 - **Why:** Zero-dependency local dev without Docker; clean move to PostgreSQL by switching `provider = "postgresql"` and regenerating the baseline migration.
@@ -170,9 +170,9 @@ sequenceDiagram
 ### 8. Webhook Lifecycle & Out-of-Order Safety
 - **Decision:** Place `webhooks.app.uninstalled.tsx` and `webhooks.compliance.tsx` outside `/app` middleware. Do NOT call `request.json()`/`text()` before `authenticate.webhook(request)` so Shopify's HMAC check sees the raw body and returns `401 Unauthorized` on mismatch (`405` on non-`POST`; return `500` on DB outages so Shopify retries).
   - Insert `X-Shopify-Webhook-Id` into `WebhookReceipt` inside the **same `prisma.$transaction`** as handler mutations (catching unique constraint `P2002` idempotently with `200 OK` and matching `topic` + `shop`).
-  - `app/uninstalled`: compare `X-Shopify-Triggered-At` against dedicated `Shop.lastInstalledAt` inside a transaction (never `Shop.updatedAt`); delete Offline Sessions created before the event and set `uninstalledAt`, retaining `Rule` rows for 48 hours.
-  - `afterAuth`: upsert `Shop` (`planTier: "free"`), update `lastInstalledAt`, clear `uninstalledAt`, and trigger non-blocking `Rule Sync Service` reconcile (catching transient errors as `out_of_sync`). Keep `GET /app` strictly read-only.
-  - `shop/redact`: if `Shop` is absent, return `200 OK`. Compare `lastInstalledAt` vs `redactTriggeredAt` (do not skip GDPR erasure solely because `uninstalledAt === null` if an earlier `app/uninstalled` was dropped). When redacting, delete `Session`, `Rule`, `WebhookReceipt`, and `Shop` in a transaction.
+  - `app/uninstalled`: compare `X-Shopify-Triggered-At` against dedicated `Shop.lastInstalledAt` inside a transaction (never `Shop.updatedAt`); if `X-Shopify-Triggered-At` is missing or unparseable, ignore deterministically without deleting sessions or marking uninstalled (logged without PII; `shop/redact` remains GDPR backstop). Otherwise delete Offline Sessions with `createdAt <= eventTime`, set `uninstalledAt`, and advance `lastUninstalledAt`, retaining `Rule` rows for 48 hours.
+  - `afterAuth`: upsert `Shop` (`planTier: "free"`), update `lastInstalledAt`, clear `uninstalledAt`, **preserve `lastUninstalledAt`**, and trigger non-blocking `Rule Sync Service` reconcile (catching transient errors as `out_of_sync`). If `Shop.currencyCode` changed since the prior install/auth, auto-disable existing enabled `order_min_max_subtotal` rules (preserving minor-unit integers) and record `previousCurrencyCode` / `currencyChangedAt` so `/app` displays a dismissible warning banner until the merchant reviews and re-enables them (`ADV-18`). Keep `GET /app` strictly read-only.
+  - `shop/redact` (Option A / `SEC-03`): if `Shop` is absent, return `200 OK`. Skip erasure only when (a) `eventTime !== null && lastInstalledAt > eventTime`, OR (b) `uninstalledAt === null && lastUninstalledAt !== null && lastInstalledAt > lastUninstalledAt` AND a live offline `Session` exists with `createdAt > lastUninstalledAt`. Zero outbound calls during webhooks are preserved. *Residual trade-off:* if Shopify completely drops `app/uninstalled` AND the merchant reinstalls within 48h, `lastUninstalledAt` remains `null`, so `shop/redact` erases the shop and the merchant re-authenticates on next open. When redacting, delete `Session`, `Rule`, `WebhookReceipt`, and `Shop` in a transaction.
   - `customers/data_request` / `customers/redact`: return `200 OK` immediately without logging or storing buyer payload fields.
 
 ## Risks / Trade-offs
@@ -205,7 +205,7 @@ sequenceDiagram
 - **Merchant Browser → `/app/*` routes (untrusted client inside Shopify Admin iframe):** Authenticate every loader and action via Shopify Session Token (`authenticate.admin(request)`); derive `shop` strictly from the verified session, never from URL query or form parameters. Require embedded CSP headers (`frame-ancestors` scoped to Shopify Admin and the verified shop via `addDocumentResponseHeaders` in `app/entry.server.tsx`) — never `frame-ancestors *` or `X-Frame-Options: DENY`.
 - **Shopify Platform → `/webhooks/*` routes (unauthenticated internet edge):** Place `webhooks.app.uninstalled.tsx` and `webhooks.compliance.tsx` outside `/app` auth/layout middleware and ensure `app/root.tsx` performs no admin auth. Pass the raw request untouched to `authenticate.webhook(request)` (no prior `request.json()`/`text()`), enforce `POST`-only (`405` otherwise), enforce a route body-size ceiling, and guarantee ErrorBoundaries never convert a `401 Unauthorized` into `302` or `500`. In `webhooks.compliance.tsx`, dispatch topics via an exhaustive `switch` (`CUSTOMERS_DATA_REQUEST`, `CUSTOMERS_REDACT`, `SHOP_REDACT`).
 - **Pre-auth route (`auth.login` / `auth.$.tsx`):** Validate any user-supplied `?shop=` parameter strictly against `^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$` to prevent open-redirect/SSRF abuse, and restrict post-action redirects to hardcoded internal paths (`/app`, `/app/rules/${saved.id}`).
-- **App Server → Shopify GraphQL Admin API (`2026-01`):** Outbound calls use Offline Sessions exclusively over GraphQL (no REST Admin API), least-privilege scopes (`read_validations,write_validations` only — `read_products` deferred), explicit request timeouts (`AbortSignal.timeout`), and zero outbound calls during webhook handling or checkout.
+- **App Server → Shopify GraphQL Admin API (`2026-07`):** Outbound calls use Offline Sessions exclusively over GraphQL (no REST Admin API), least-privilege scopes (`read_validations,write_validations` only — `read_products` deferred), explicit request timeouts (`AbortSignal.timeout`), and zero outbound calls during webhook handling or checkout.
 - **Checkout Edge (Buyer → Shopify Function Wasm):** Zero network calls to RuleFence's server. The `$app:rulefence` / `config` Rule Metafield is namespace-reserved from merchants and other apps, yet treated as untrusted input inside Wasm (strict schema validation + Fail Open `blockOnFailure: false`).
 
 ### Data Sensitivity
@@ -255,5 +255,5 @@ See [review-coverage.md](review-coverage.md) for the complete tracked findings t
 
 ## Open Questions
 
-- None blocking implementation. Runtime verification on a Shopify development store will confirm exact Wasm binary size and Express Checkout error presentation for `2026-01`.
+- None blocking implementation. Runtime verification on a Shopify development store will confirm exact Wasm binary size and Express Checkout error presentation for `2026-07`.
 - New durable ADRs to record in `adr.md`: (1) Single Shopify Function + compact `$app:` Rule Metafield architecture; (2) Portable SQLite-dev / PostgreSQL-prod Prisma schema strategy; (3) Fail Open (`blockOnFailure: false`) & 48-hour uninstall retention lifecycle.
