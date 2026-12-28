@@ -1,6 +1,33 @@
-
 # PDLC installer backups — local recovery artifacts, never committed
 .pdlc-backups/
 
 # PDLC run-log writer lock (transient)
 *.jsonl.lock
+
+# Shopify app & Node
+node_modules
+.DS_Store
+
+/.cache
+/build
+/app/build
+/public/build/
+/public/_dev
+/app/public/build
+/prisma/dev.sqlite
+/prisma/dev.sqlite-journal
+database.sqlite
+
+# Local secrets & environment — NEVER commit
+.env
+.env.*
+
+# Extension build outputs
+/extensions/*/dist
+
+# Shopify CLI local state
+.shopify/*
+.shopify.lock
+
+# React Router generated files
+.react-router/

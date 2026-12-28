@@ -1,0 +1,80 @@
+{
+  "assumptions": [
+    {
+      "q": "Which rule types should this first change build in the Shopify Function and admin UI?",
+      "a": "Design the DB/service model for all three v1 rule types (Order Subtotal Rule, Quantity Limit Rule, Case-Pack Multiple Rule plus product/variant scoping), but implement the Shopify Function evaluator and Embedded App UI only for Order Subtotal Rule now.",
+      "basis": "user-decision (grill-me round 1)"
+    },
+    {
+      "q": "Should we scaffold with Shopify's React Router v7 template or the legacy Remix template?",
+      "a": "Use the already-scaffolded JavaScript Shopify React Router 7.18.2 app (@shopify/shopify-app-react-router ^4.0.7, app/*.js/*.jsx) instead of legacy Remix.",
+      "basis": "user-decision + inspected repo scaffold"
+    },
+    {
+      "q": "How should we handle Shopify's silent 10,000-byte Function metafield input limit?",
+      "a": "Use one compact $app: JSON Rule Metafield (short keys, compact rule IDs, schema v: 1) attached to the Validation Resource, rejecting saves/activates that push active UTF-8 JSON >= 9,500 bytes (reserving out_of_sync strictly for transient Shopify API failures).",
+      "basis": "user-decision (grill-me round 1 + adversarial review reconciliation)"
+    },
+    {
+      "q": "How should Prisma support SQLite in dev and PostgreSQL in production?",
+      "a": "Use one SQLite Prisma schema for dev with strictly portable column types (String, Int, Boolean, DateTime, cuid()/uuid() IDs — no native enum/Json/@db.*), plus a documented PostgreSQL provider swap and baseline migration regeneration.",
+      "basis": "user-decision (grill-me round 1)"
+    },
+    {
+      "q": "For Order Subtotal Rules, should we compare against the subtotal before or after cart discounts?",
+      "a": "Compare against cart.cost.subtotalAmount (before cart-level discounts; follows store tax-inclusive/exclusive subtotal setting).",
+      "basis": "user-decision (grill-me round 2)"
+    },
+    {
+      "q": "How should multi-currency checkouts evaluate a shop-currency threshold?",
+      "a": "Convert the rule threshold using Shopify's Presentment Currency Rate (presentmentCurrencyRate) via fixed-point minor-unit arithmetic; fail open (skip rule) if the rate is missing, unparseable, or <= 0.",
+      "basis": "user-decision (grill-me round 2)"
+    },
+    {
+      "q": "What should happen if saving a rule to Prisma succeeds but syncing the Rule Metafield to Shopify fails?",
+      "a": "Keep the DB save, mark the Shop Sync Status as out_of_sync, and surface a Retry Sync action in the Embedded App. Byte-limit (>= 9,500 UTF-8 bytes) and Entitlement Service errors reject before DB write.",
+      "basis": "user-decision (grill-me round 2)"
+    },
+    {
+      "q": "How should Order Subtotal Rules handle cart updates vs standard/express checkout?",
+      "a": "Empty cart (0 lines) always passes. Minimum subtotal checks run on checkout/express checkout steps (not CART_INTERACTION, so buyers can add items below the minimum to build a cart); maximum subtotal checks run at all buyerJourney steps (cart updates, standard checkout, and Express Checkout).",
+      "basis": "user-decision (adversarial review follow-up)"
+    },
+    {
+      "q": "Should this bootstrap change include deleting a rule?",
+      "a": "Yes — include Delete Rule as a POST action with UI confirmation so Merchants can remove obsolete rules and reclaim Free Plan Tier slots and metafield byte budget.",
+      "basis": "user-decision (adversarial review follow-up)"
+    },
+    {
+      "q": "How should Free plan gating be enforced before Billing API is added?",
+      "a": "Default every new Shop to Free (1 active Order Subtotal Rule; disabled drafts allowed), enforce server-side inside a DB transaction in the Entitlement Service, and test Starter/Pro tiers via DB seed or unit tests only.",
+      "basis": "user-decision (grill-me round 3)"
+    },
+    {
+      "q": "When a merchant uninstalls the app, should saved rules be deleted immediately or retained until shop/redact?",
+      "a": "Delete Offline Sessions immediately on app/uninstalled (guarded against out-of-order delivery after reinstall), mark the Shop uninstalled, retain Rules for 48 hours for reinstalls (re-syncing on reinstall), and wipe all Shop data idempotently on shop/redact.",
+      "basis": "user-decision (grill-me round 3)"
+    },
+    {
+      "q": "If the Shopify Function crashes or times out at runtime, should checkout fail open or fail closed?",
+      "a": "Fail open (blockOnFailure: false) so a runtime error or timeout never halts all checkouts on a Merchant's store.",
+      "basis": "user-decision (grill-me round 3 + SEC-15d confirmed)"
+    },
+    {
+      "q": "Staff access model (SEC-15a): rely on Shopify Admin app-access permissions with offline sessions only?",
+      "a": "Yes — use Shopify Admin app-access permissions with offline sessions only for v1.",
+      "basis": "user-decision (SEC-15a)"
+    },
+    {
+      "q": "Retry Sync over-entitlement (SEC-15b): what if a Free Shop holds more than 1 active rule?",
+      "a": "Refuse Retry Sync until the Free Shop disables extra active rules (down to 1).",
+      "basis": "user-decision (SEC-15b)"
+    },
+    {
+      "q": "Per-Shop total rule cap (SEC-15c): how many total rules (including disabled drafts) may a Shop store?",
+      "a": "Cap at 50 total rules per Shop (including disabled drafts) to bound DB and UI growth.",
+      "basis": "user-decision (SEC-15c)"
+    }
+  ],
+  "open": []
+}

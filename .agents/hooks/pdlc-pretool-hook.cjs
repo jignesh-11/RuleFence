@@ -113,6 +113,15 @@ function handleSkillsGate(payload, repo) {
   return respond('allow');
 }
 
+function unquoteAgyArg(v) {
+  if (typeof v !== 'string') return v;
+  const s = v.trim();
+  if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') {
+    try { return JSON.parse(s); } catch { return s.slice(1, -1); }
+  }
+  return v;
+}
+
 function earlierAgyPhases(transcriptPath, familyOf) {
   const seen = [];
   let lines;
@@ -124,7 +133,7 @@ function earlierAgyPhases(transcriptPath, familyOf) {
     if (e.type !== 'PLANNER_RESPONSE' || !Array.isArray(e.tool_calls)) continue;
     for (const tc of e.tool_calls) {
       if (!tc || (tc.name !== 'read_file' && tc.name !== 'view_file')) continue;
-      const p = norm((tc.args && (tc.args.Path || tc.args.AbsolutePath)) || '');
+      const p = norm(unquoteAgyArg((tc.args && (tc.args.Path || tc.args.AbsolutePath)) || ''));
       const m = p.match(/(?:^|\/)\.(?:agents|claude|codex|cursor|opencode)\/skills\/([^/]+)\/SKILL\.md$/i);
       if (!m) continue;
       const f = familyOf(m[1]);

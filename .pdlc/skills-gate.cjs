@@ -181,24 +181,35 @@ function isAgyTranscript(events) {
   return events.some((e) => e && (e.type === 'PLANNER_RESPONSE' || e.type === 'USER_INPUT'));
 }
 
-function normalizeAgyToolUse(tc, at, model, idx) {
+function unquoteAgyArg(v) {
+  if (typeof v !== 'string') return v;
+  const s = v.trim();
+  if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') {
+    try { return JSON.parse(s); } catch { return s.slice(1, -1); }
+  }
+  return v;
+}
+
+function normalizeAgyToolUse(tc, at, model, idx, sessTag) {
   const name = tc && tc.name;
   const args = (tc && tc.args) || {};
-  const id = `agy:${idx}:${name || 'tool'}`;
+  const id = `agy:${sessTag}:${idx}:${name || 'tool'}`;
   if (name === 'read_file' || name === 'view_file') {
-    const p = norm(args.Path || args.AbsolutePath || args.file_path);
+    const p = norm(unquoteAgyArg(args.Path || args.AbsolutePath || args.file_path));
     const sm = p.match(/\/skills\/([^/]+)\/SKILL\.md$/i);
     if (sm) return { id, name: 'Read', input: { file_path: p }, at, model, where: 'main', agy: true };
   }
   if (name === 'write_file' || name === 'edit_file' || name === 'write_to_file' || name === 'replace_file_content') {
-    return { id, name: 'Write', input: { file_path: args.Path || args.TargetFile || args.file_path }, at, model, where: 'main', agy: true };
+    return { id, name: 'Write', input: { file_path: unquoteAgyArg(args.Path || args.TargetFile || args.file_path) }, at, model, where: 'main', agy: true };
   }
   if (name === 'run_command') {
-    return { id, name: 'Bash', input: { command: args.CommandLine || args.command || '' }, at, model, where: 'main', agy: true };
+    return { id, name: 'Bash', input: { command: String(unquoteAgyArg(args.CommandLine || args.command || '')) }, at, model, where: 'main', agy: true };
   }
   if (name === 'invoke_subagent') {
-    const roleRaw = String(args.TypeName || args.Role || 'general-purpose').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
-    return { id, name: 'Agent', input: { subagent_type: roleRaw, model: args.Model || null }, at, model, where: 'main', agy: true, agySubModel: args.Model || null };
+    const rawType = unquoteAgyArg(args.TypeName || args.Role || 'general-purpose');
+    const roleRaw = String(rawType).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    const subModel = unquoteAgyArg(args.Model || null);
+    return { id, name: 'Agent', input: { subagent_type: roleRaw, model: subModel }, at, model, where: 'main', agy: true, agySubModel: subModel };
   }
   return null;
 }
@@ -206,6 +217,10 @@ function normalizeAgyToolUse(tc, at, model, idx) {
 function agyTranscriptSession(file, change, isHookSession) {
   const events = readJsonl(file);
   if (!events.length || !isAgyTranscript(events)) return null;
+  // Derive session ID from .../brain/<conversationId>/.system_generated/logs/transcript(?:_full)?.jsonl
+  const m = norm(file).match(/\/brain\/([^/]+)\/\.system_generated\/logs\/transcript(?:_full)?\.jsonl$/i);
+  const sessTag = m ? m[1] : path.basename(file, '.jsonl');
+  const id = `agy-${sessTag}`;
   const uses = [];
   const mainModels = new Set();
   let first = null;
@@ -216,16 +231,13 @@ function agyTranscriptSession(file, change, isHookSession) {
     if (realModel(e.model)) mainModels.add(e.model);
     if (Array.isArray(e.tool_calls)) {
       for (const tc of e.tool_calls) {
-        const u = normalizeAgyToolUse(tc, e.created_at, e.model, ++seq);
+        const u = normalizeAgyToolUse(tc, e.created_at, e.model, ++seq, sessTag);
         if (u) uses.push(u);
       }
     }
   }
   if (!isHookSession && !uses.some((u) => touchesChange(u, change))) return null;
   if (!mainModels.size && !uses.length) return null;
-  // Derive session ID from .../brain/<conversationId>/.system_generated/logs/transcript.jsonl
-  const m = norm(file).match(/\/brain\/([^/]+)\/\.system_generated\/logs\/transcript\.jsonl$/i);
-  const id = m ? `agy-${m[1]}` : `agy-${path.basename(file, '.jsonl')}`;
   const wf = uses.find((u) => u.name === 'Read' && /\/skills\/(openspec-[^/]+)\/SKILL\.md$/i.test(norm(u.input && u.input.file_path)));
   const label = wf ? norm(wf.input.file_path).match(/\/skills\/(openspec-[^/]+)\/SKILL\.md$/i)[1].replace(/^openspec-/, '').replace(/-change$|-specs$/, '') : 'other';
   return { id, mainModels: [...mainModels], uses, subagents: {}, label, first, mainEvents: [], agy: true };
@@ -239,8 +251,11 @@ function agyTranscriptFiles(repo, hookTranscript) {
   if (fs.existsSync(brainDir)) {
     try {
       for (const entry of fs.readdirSync(brainDir)) {
-        const tf = path.join(brainDir, entry, '.system_generated', 'logs', 'transcript.jsonl');
-        if (fs.existsSync(tf)) files.add(tf);
+        const logDir = path.join(brainDir, entry, '.system_generated', 'logs');
+        const fullTf = path.join(logDir, 'transcript_full.jsonl');
+        const compactTf = path.join(logDir, 'transcript.jsonl');
+        if (fs.existsSync(fullTf)) files.add(fullTf);
+        else if (fs.existsSync(compactTf)) files.add(compactTf);
       }
     } catch { /* ignore unreadable dirs */ }
   }
@@ -361,6 +376,7 @@ function observe(repo, change, sinceMs, hookTranscript) {
       sessions.push({ id, mainModels: [...mainModels], uses: allUses, subagents, label, first, mainEvents });
     }
   }
+  const seenAgyIds = new Set();
   for (const tf of agyTranscriptFiles(repo, hookTranscript)) {
     try {
       if (fs.statSync(tf).mtimeMs < sinceMs) continue;
@@ -370,7 +386,8 @@ function observe(repo, change, sinceMs, hookTranscript) {
       try { if (!fs.readFileSync(tf, 'utf8').includes(change)) continue; } catch { continue; }
     }
     const agySess = agyTranscriptSession(tf, change, isHook);
-    if (agySess) {
+    if (agySess && !seenAgyIds.has(agySess.id)) {
+      seenAgyIds.add(agySess.id);
       live.add(agySess.id);
       sessions.push(agySess);
     }
