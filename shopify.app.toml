@@ -2,7 +2,7 @@
 
 client_id = "360c0e56937500d4b8073c8906a45e40"
 name = "RuleFence"
-application_url = "https://example.com"
+application_url = "https://rule-fence.vercel.app"
 embedded = true
 
 [access_scopes]
@@ -23,8 +23,7 @@ api_version = "2026-07"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
 [auth]
-redirect_urls = [ ]
+redirect_urls = [ "https://rule-fence.vercel.app/auth/callback" ]
 
 [build]
-include_config_on_deploy = true
 automatically_update_urls_on_dev = true
