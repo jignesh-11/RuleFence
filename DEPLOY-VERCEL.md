@@ -36,7 +36,8 @@ In **Project Settings → Environment Variables** (add to **Production**):
 | `SHOPIFY_API_SECRET` | Your app's **Client secret** from Shopify Dev Dashboard (keep secret — never commit or paste in chat) |
 | `SCOPES` | `read_validations,write_validations` |
 | `SHOPIFY_APP_URL` | Your assigned Vercel production URL, e.g. `https://rule-fence.vercel.app` (no trailing slash) |
-| `NODE_ENV` | `production` |
+
+> Leave `NODE_ENV` unset in Vercel Environment Variables — Vercel automatically runs production builds with `devDependencies` (needed for `vite`) and sets `NODE_ENV=production` at runtime.
 
 > If your first deploy ran before you knew the final `*.vercel.app` URL, set `SHOPIFY_APP_URL` after the first deploy and trigger **Redeploy**.
 
