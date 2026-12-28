@@ -6,13 +6,21 @@ Everything is already committed and pushed to `https://github.com/jignesh-11/Rul
 
 ## 1. One-Command Setup on Your Home Laptop
 
+**Windows (PowerShell):**
+```powershell
+git clone https://github.com/jignesh-11/RuleFence.git
+cd RuleFence
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-local.ps1
+```
+
+**macOS / Linux / Git Bash:**
 ```bash
 git clone https://github.com/jignesh-11/RuleFence.git
 cd RuleFence
 bash scripts/setup-local.sh
 ```
 
-What `setup-local.sh` handles automatically:
+What the setup script handles automatically:
 - Checks `node` (`>= 22.20`), `npm`, `git`
 - Installs pinned **`@fission-ai/openspec@1.13.2`** (if missing/different)
 - Installs **`@shopify/cli`** (if missing)
